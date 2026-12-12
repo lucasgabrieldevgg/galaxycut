@@ -782,3 +782,30 @@ button:hover > .gcfx-tile, [role="button"]:hover .gcfx-tile { transform: transla
   .gc-choice:hover, .gc-choice:active, .gc-brand:hover,
   [data-slot="tabs-trigger"]:active, [data-slot="toggle"]:active { transform: none; }
 }
+
+/* ===== mobile motion fix: visible on touch, not only on hover ===== */
+svg.lucide{flex:none}
+button svg,a svg{flex-shrink:0}
+html.anim-pending:not(.anim-ready) .gc-rise,html.anim-pending:not(.anim-ready) .gc-drop,
+html.anim-pending:not(.anim-ready) .gc-panel-in,html.anim-pending:not(.anim-ready) .gc-pop-in{animation-play-state:paused}
+@keyframes gc-sheen{0%,55%{transform:translateX(-180%) skewX(-18deg)}85%,100%{transform:translateX(320%) skewX(-18deg)}}
+@media (hover:none){
+  .gc-cta::after{animation:gc-sheen 4.2s ease-in-out infinite}
+  .gc-choice:active,.gc-cta:active{transform:scale(.97)}
+}
+@media (max-width:640px){
+  :root{--gc-dur-enter:720ms}
+  @keyframes gc-rise{from{opacity:0;transform:translateY(22px)}to{opacity:1;transform:translateY(0)}}
+  .gc-ruler{height:22px;width:min(340px,84vw)}
+  .gc-playhead{animation-duration:2.4s}
+  .gc-playhead::before{width:3px}
+  .gc-float-y{animation-duration:2.6s}
+  @keyframes gc-float-y{0%,100%{transform:translateY(0)}50%{transform:translateY(-8px)}}
+  .gc-stars{animation-duration:3s}
+  .gc-galaxy-drift{animation-duration:11s}
+}
+@media (prefers-reduced-motion:reduce){
+  @keyframes gc-rm-fade{from{opacity:0}to{opacity:1}}
+  .gc-rise,.gc-drop,.gc-panel-in,.gc-fade-in{animation:gc-rm-fade .4s ease-out both!important;animation-duration:.4s!important;animation-iteration-count:1!important;animation-delay:0ms!important}
+  .gc-cta::after{animation:none!important}
+}
