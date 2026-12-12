@@ -786,8 +786,6 @@ button:hover > .gcfx-tile, [role="button"]:hover .gcfx-tile { transform: transla
 /* ===== mobile motion fix: visible on touch, not only on hover ===== */
 svg.lucide{flex:none}
 button svg,a svg{flex-shrink:0}
-html.anim-pending:not(.anim-ready) .gc-rise,html.anim-pending:not(.anim-ready) .gc-drop,
-html.anim-pending:not(.anim-ready) .gc-panel-in,html.anim-pending:not(.anim-ready) .gc-pop-in{animation-play-state:paused}
 @keyframes gc-sheen{0%,55%{transform:translateX(-180%) skewX(-18deg)}85%,100%{transform:translateX(320%) skewX(-18deg)}}
 @media (hover:none){
   .gc-cta::after{animation:gc-sheen 4.2s ease-in-out infinite}
@@ -831,4 +829,15 @@ html.anim-pending:not(.anim-ready) .gc-panel-in,html.anim-pending:not(.anim-read
 @keyframes gc-float-y{0%,100%{transform:translateY(0)}50%{transform:translateY(-9px)}}
 @media (prefers-reduced-motion:reduce){
   .gc-onboard .gc-brand,.gc-ruler::before,.gc-ruler::after{animation:none!important}
+}
+
+/* ===== causa raiz do congelamento no celular (2026-12-12) =====
+   Nenhum loop depende de classe JS/rAF/timer: o gate de pausa
+   foi removido (se a liberação falhasse no webview, a
+   entrada — e loops que compartilham a classe — pausava p/ sempre).
+   Entradas usam só animation-delay CSS (já existente). Loops da
+   primeira dobra rodam explicitamente fora de reduced-motion;
+   em reduce as regras acima continuam desligando tudo. */
+@media (prefers-reduced-motion: no-preference){
+  .gc-onboard .gc-brand,.gc-playhead,.gc-ruler::before,.gc-ruler::after,.gc-float-y,.gc-stars,.gc-galaxy-drift,.gc-cta::after{animation-play-state:running}
 }
