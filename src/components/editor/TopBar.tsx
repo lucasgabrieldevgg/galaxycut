@@ -45,7 +45,7 @@ export function TopBar({
   }, []);
 
   return (
-    <header className="flex h-12 shrink-0 items-center gap-2 border-b border-[#1c2430] bg-[#07070a] px-3">
+    <header className="gc-topbar gc-drop flex h-12 shrink-0 items-center gap-2 border-b border-[#1c2430] bg-[#07070a] px-3">
       <div className="flex items-center gap-2">
         <BrandLogo size={28} />
         <Button
@@ -125,7 +125,7 @@ export function TopBar({
                     setProject({ width: a.w, height: a.h });
                     setOpen(false);
                   }}
-                  className={`flex w-full items-center justify-between rounded-md px-2 py-1.5 text-xs transition ${
+                  className={`gc-choice flex w-full items-center justify-between rounded-md px-2 py-1.5 text-xs ${
                     isSelected ? "bg-[var(--gc-accent)] text-black font-semibold" : "text-zinc-300 hover:bg-[#141a24]"
                   }`}
                 >
@@ -211,7 +211,7 @@ export function TopBar({
         <Button
           size="sm"
           onClick={onExport}
-          className="h-7 gap-1.5 bg-[var(--gc-accent)] px-3 text-xs font-semibold text-black hover:bg-[var(--gc-accent-hover)]"
+          className="gc-cta h-7 gap-1.5 bg-[var(--gc-accent)] px-3 text-xs font-semibold text-black hover:bg-[var(--gc-accent-hover)]"
         >
           <Download className="h-3.5 w-3.5" />
           <span>{t("tb.export")}</span>

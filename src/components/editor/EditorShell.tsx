@@ -1,7 +1,7 @@
 // GalaxyCut — casca do editor: layout, atalhos (editáveis!), autosave, mídia persistente
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from "@/components/ui/resizable";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { useProject, usePlayback, saveToStorage } from "@/lib/editor/store";
@@ -219,28 +219,28 @@ export function EditorShell({ onExit }: { onExit: () => void }) {
         <ResizablePanel defaultSize={58} minSize={38}>
           <ResizablePanelGroup direction="horizontal">
             <ResizablePanel defaultSize={21} minSize={15} maxSize={34} className="min-h-0">
-              <MediaPanel />
+              <div className="gc-panel-in h-full"><MediaPanel /></div>
             </ResizablePanel>
             <ResizableHandle className="bg-[#1c2430]" />
             <ResizablePanel defaultSize={51} minSize={30} className="min-h-0">
-              <PreviewStage canvasRef={canvasRef} />
+              <div className="gc-panel-in h-full" style={{ "--gc-delay": "60ms" } as CSSProperties}><PreviewStage canvasRef={canvasRef} /></div>
             </ResizablePanel>
             <ResizableHandle className="bg-[#1c2430]" />
             <ResizablePanel defaultSize={28} minSize={18} maxSize={40} className="min-h-0">
-              <Inspector />
+              <div className="gc-panel-in h-full" style={{ "--gc-delay": "120ms" } as CSSProperties}><Inspector /></div>
             </ResizablePanel>
           </ResizablePanelGroup>
         </ResizablePanel>
         <ResizableHandle className="bg-[#1c2430]" />
         <ResizablePanel defaultSize={42} minSize={18} className="min-h-0">
-          <Timeline />
+          <div className="gc-panel-in h-full" style={{ "--gc-delay": "180ms" } as CSSProperties}><Timeline /></div>
         </ResizablePanel>
       </ResizablePanelGroup>
     </div>
   );
 
   return (
-    <div className="flex h-screen flex-col overflow-hidden bg-[#080b11] text-zinc-200">
+    <div className="gc-fade-in flex h-screen flex-col overflow-hidden bg-[#080b11] text-zinc-200">
       <TopBar onExport={() => setExportOpen(true)} onExit={onExit} />
       <main className="min-h-0 flex-1">{editor}</main>
       <ExportDialog open={exportOpen} onOpenChange={setExportOpen} />
@@ -262,13 +262,13 @@ function SubtitleMiniBar() {
         job.setMinimized(false);
         job.setOpen(true);
       }}
-      className="fixed left-1/2 top-14 z-40 flex -translate-x-1/2 items-center gap-2 rounded-full border border[var(--gc-accent-40)] bg-[#121722]/95 px-4 py-1.5 shadow-[0_0_18px_var(--gc-accent-25)] backdrop-blur transition hover:border-[var(--gc-accent)]"
+      className="gc-pop-centered fixed left-1/2 top-14 z-40 flex -translate-x-1/2 items-center gap-2 rounded-full border border[var(--gc-accent-40)] bg-[#121722]/95 px-4 py-1.5 shadow-[0_0_18px_var(--gc-accent-25)] backdrop-blur transition-colors duration-150 hover:border-[var(--gc-accent)]"
       title={tr("sub.miniOpen")}
     >
       <Loader2 className="h-3.5 w-3.5 animate-spin text-[var(--gc-accent)]" />
       <span className="text-[11px] font-medium text-zinc-200">{tr("sub.minimized", { pct })}</span>
       <span className="h-1.5 w-24 overflow-hidden rounded-full bg-[#1c2430]">
-        <span className="block h-full rounded-full bg-[var(--gc-accent)] transition-all" style={{ width: `${pct}%` }} />
+        <span className="block h-full rounded-full bg-[var(--gc-accent)] transition-[width] duration-200 ease-linear" style={{ width: `${pct}%` }} />
       </span>
       <Maximize2 className="h-3 w-3 text-zinc-500" />
     </button>
@@ -284,35 +284,35 @@ function MobileLayout({ canvasRef, onExport }: { canvasRef: React.RefObject<HTML
       <div className="flex h-8 shrink-0 items-center gap-1.5 border-b border-[#1c2430] bg-[#10151d] px-2">
         <button
           onClick={() => setPanel((p) => (p === "media" ? "none" : "media"))}
-          className={`rounded-md px-2.5 py-1 text-[11px] ${panel === "media" ? "bg[var(--gc-accent-15)] text-[var(--gc-accent)]" : "text-zinc-400"}`}
+          className={`gc-choice rounded-md px-2.5 py-1 text-[11px] ${panel === "media" ? "bg[var(--gc-accent-15)] text-[var(--gc-accent)]" : "text-zinc-400"}`}
         >
           {t("mp.media")}
         </button>
         <button
           onClick={() => setPanel((p) => (p === "inspector" ? "none" : "inspector"))}
-          className={`rounded-md px-2.5 py-1 text-[11px] ${panel === "inspector" ? "bg[var(--gc-accent-15)] text-[var(--gc-accent)]" : "text-zinc-400"}`}
+          className={`gc-choice rounded-md px-2.5 py-1 text-[11px] ${panel === "inspector" ? "bg[var(--gc-accent-15)] text-[var(--gc-accent)]" : "text-zinc-400"}`}
         >
           {t("ed.props")}
         </button>
         <span className="ml-auto text-[10px] text-zinc-600">{t("ed.mobile")}</span>
       </div>
       {panel !== "none" ? (
-        <div className="min-h-0 flex-1">
+        <div key={panel} className="gc-panel-in min-h-0 flex-1">
           {panel === "media" ? <MediaPanel /> : <Inspector />}
         </div>
       ) : (
         <>
-          <div className="min-h-0 flex-[4]">
+          <div className="gc-panel-in min-h-0 flex-[4]">
             <PreviewStage canvasRef={canvasRef} />
           </div>
-          <div className="min-h-0 flex-[3] border-t border-[#1c2430]">
+          <div className="gc-panel-in min-h-0 flex-[3] border-t border-[#1c2430]">
             <Timeline />
           </div>
         </>
       )}
       <button
         onClick={onExport}
-        className="h-9 w-full shrink-0 bg-[var(--gc-accent)] text-sm font-bold text-black md:hidden"
+        className="gc-cta h-9 w-full shrink-0 bg-[var(--gc-accent)] text-sm font-bold text-black transition-colors duration-150 active:bg-[var(--gc-accent-hover)] md:hidden"
       >
         {t("ed.export")}
       </button>

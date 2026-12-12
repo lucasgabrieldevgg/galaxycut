@@ -615,3 +615,170 @@ button, a, input, select, textarea, [role="button"], [role="tab"], [role="switch
   }
   .animate-spin { transition-duration: inherit !important; }
 }
+
+
+/* ============================================================
+   Motion "corte preciso" — assinatura do GalaxyCut.
+   Ferramenta/editor: um easing principal, durações curtas
+   (120ms press · 160ms estado · 200–240ms painéis/modais) e
+   entrada coreografada só onde há apresentação (home/onboarding).
+   A marca: a régua da timeline com o playhead varrendo.
+   Só transform/opacity (compositor); reduced-motion desliga.
+   ============================================================ */
+:root {
+  --gc-dur-press: 120ms;
+  --gc-dur-state: 160ms;
+  --gc-dur-panel: 220ms;
+  --gc-dur-enter: 460ms;
+}
+
+@keyframes gc-rise { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: translateY(0); } }
+@keyframes gc-drop { from { opacity: 0; transform: translateY(-8px); } to { opacity: 1; transform: translateY(0); } }
+@keyframes gc-panel-in { from { opacity: 0; transform: translateY(6px) scale(0.998); } to { opacity: 1; transform: translateY(0) scale(1); } }
+@keyframes gc-pop-in { from { opacity: 0; transform: scale(0.96); } to { opacity: 1; transform: scale(1); } }
+@keyframes gc-pop-centered { from { opacity: 0; transform: translate(-50%, 6px) scale(0.97); } to { opacity: 1; transform: translate(-50%, 0) scale(1); } }
+@keyframes gc-menu-in { from { opacity: 0; transform: translateY(3px) scale(0.985); } to { opacity: 1; transform: translateY(0) scale(1); } }
+@keyframes gc-fade-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes gc-drift { from { transform: translate3d(-1.2%, -0.6%, 0) scale(1.03); } to { transform: translate3d(1.2%, 0.8%, 0) scale(1.06); } }
+@keyframes gc-twinkle { 0%, 100% { opacity: 0.45; } 50% { opacity: 1; } }
+@keyframes gc-playhead { from { transform: translateX(-49%); } to { transform: translateX(49%); } }
+@keyframes gc-float-y { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-4px); } }
+
+/* fill backwards: durante o delay segura o estado inicial; ao terminar,
+   libera o transform p/ hover/press funcionarem normalmente */
+.gc-rise { animation: gc-rise var(--gc-dur-enter) var(--gc-ease) backwards; animation-delay: var(--gc-delay, 0ms); }
+.gc-drop { animation: gc-drop 380ms var(--gc-ease) backwards; animation-delay: var(--gc-delay, 0ms); }
+.gc-panel-in { animation: gc-panel-in var(--gc-dur-panel) var(--gc-ease) backwards; animation-delay: var(--gc-delay, 0ms); }
+.gc-pop-in { animation: gc-pop-in 180ms var(--gc-ease) backwards; }
+.gc-pop-centered { animation: gc-pop-centered 200ms var(--gc-ease) backwards; }
+.gc-menu-in { animation: gc-menu-in var(--gc-dur-state) var(--gc-ease) backwards; transform-origin: top left; }
+.gc-fade-in { animation: gc-fade-in 240ms var(--gc-ease) backwards; }
+.gc-float-y { animation: gc-float-y 3.6s ease-in-out infinite; }
+
+/* fundo galáxia vivo, mas contido: deriva lenta + estrelas piscando */
+.gc-galaxy-drift { animation: gc-drift 18s ease-in-out infinite alternate; will-change: transform; }
+.gc-stars {
+  background-image:
+    radial-gradient(1.5px 1.5px at 12% 22%, rgba(226,232,240,.8), transparent 100%),
+    radial-gradient(1px 1px at 28% 64%, rgba(226,232,240,.55), transparent 100%),
+    radial-gradient(1.5px 1.5px at 44% 14%, rgba(165,243,252,.7), transparent 100%),
+    radial-gradient(1px 1px at 61% 38%, rgba(226,232,240,.5), transparent 100%),
+    radial-gradient(2px 2px at 76% 18%, rgba(254,249,195,.75), transparent 100%),
+    radial-gradient(1px 1px at 88% 52%, rgba(226,232,240,.55), transparent 100%),
+    radial-gradient(1.5px 1.5px at 93% 80%, rgba(165,243,252,.6), transparent 100%),
+    radial-gradient(1px 1px at 6% 82%, rgba(226,232,240,.5), transparent 100%),
+    radial-gradient(1px 1px at 52% 88%, rgba(226,232,240,.45), transparent 100%),
+    radial-gradient(1.5px 1.5px at 34% 92%, rgba(254,249,195,.55), transparent 100%);
+  animation: gc-twinkle 4.6s ease-in-out infinite;
+}
+
+/* a régua da timeline: ticks, dois clipes e o playhead varrendo */
+.gc-ruler { position: relative; width: min(340px, 72vw); height: 16px; }
+.gc-ruler::before, .gc-ruler::after {
+  content: ""; position: absolute; bottom: 0; height: 6px; border-radius: 2px;
+}
+.gc-ruler::before { left: 4%; width: 38%; background: var(--gc-accent-35); border: 1px solid var(--gc-accent-50); }
+.gc-ruler::after { left: 46%; width: 30%; background: rgba(125,211,252,.22); border: 1px solid rgba(125,211,252,.45); }
+.gc-ruler-ticks {
+  position: absolute; inset: 0;
+  background: repeating-linear-gradient(90deg, rgba(148,163,184,.4) 0 1px, transparent 1px 17px);
+  background-size: 100% 6px; background-repeat: no-repeat; background-position: top left;
+}
+.gc-playhead { position: absolute; inset: 0; animation: gc-playhead 3.8s var(--gc-ease) infinite alternate; }
+.gc-playhead::before {
+  content: ""; position: absolute; left: 50%; top: 0; bottom: 0; width: 2px; margin-left: -1px;
+  background: var(--gc-accent); box-shadow: 0 0 8px var(--gc-accent-glow); border-radius: 2px;
+}
+.gc-playhead::after {
+  content: ""; position: absolute; left: 50%; top: -1px; width: 7px; height: 7px; margin-left: -3.5px;
+  background: var(--gc-accent); border-radius: 2px; transform: rotate(45deg);
+}
+
+/* CTA primário: brilho varrendo no hover + ícone girando de leve */
+.gc-cta { position: relative; overflow: hidden; isolation: isolate; }
+.gc-cta::after {
+  content: ""; position: absolute; inset: -20% auto -20% 0; width: 45%; pointer-events: none;
+  background: linear-gradient(100deg, transparent, rgba(255,255,255,.38), transparent);
+  transform: translateX(-180%) skewX(-18deg);
+  transition: transform 480ms var(--gc-ease);
+}
+.gc-cta:hover::after { transform: translateX(320%) skewX(-18deg); }
+.gc-cta svg { transition: transform var(--gc-dur-state) var(--gc-ease); }
+.gc-cta:hover svg { transform: scale(1.08); }
+.gc-cta-plus:hover svg { transform: rotate(90deg) scale(1.08); }
+
+/* logo: respiro no hover, estrelas piscando */
+.gc-brand { transition: transform var(--gc-dur-state) var(--gc-ease); }
+.gc-brand:hover { transform: rotate(-3deg) scale(1.05); }
+.gc-logo-stars { animation: gc-twinkle 3.8s ease-in-out infinite; }
+
+/* escolhas (idioma/cor/modelo, formato, abas mobile): estado preciso */
+.gc-choice {
+  transition: border-color var(--gc-dur-state) var(--gc-ease),
+    background-color var(--gc-dur-state) var(--gc-ease),
+    color var(--gc-dur-state) var(--gc-ease),
+    transform var(--gc-dur-press) var(--gc-ease);
+}
+.gc-choice:hover { transform: translateY(-1px); }
+.gc-choice:active { transform: scale(0.98); }
+
+/* topbar do editor: ícones respondem sem exagero */
+.gc-topbar [data-slot="button"] svg { transition: transform var(--gc-dur-state) var(--gc-ease); }
+.gc-topbar [data-slot="button"]:hover svg { transform: scale(1.1); }
+
+/* ---- primitivos: mesma assinatura em modais/menus/abas/toasts ---- */
+[data-slot="dialog-overlay"], [data-slot="alert-dialog-overlay"] {
+  animation-duration: var(--gc-dur-state); animation-timing-function: var(--gc-ease);
+}
+[data-slot="dialog-content"], [data-slot="alert-dialog-content"] {
+  animation-duration: 200ms; animation-timing-function: var(--gc-ease);
+}
+[data-slot="dropdown-menu-content"], [data-slot="dropdown-menu-sub-content"],
+[data-slot="popover-content"], [data-slot="select-content"], [data-slot="tooltip-content"] {
+  animation-duration: var(--gc-dur-state); animation-timing-function: var(--gc-ease);
+}
+[data-slot="dropdown-menu-item"], [data-slot="select-item"] {
+  transition: background-color var(--gc-dur-press) var(--gc-ease), color var(--gc-dur-press) var(--gc-ease);
+}
+[data-slot="tabs-trigger"] {
+  transition: background-color var(--gc-dur-state) var(--gc-ease), color var(--gc-dur-state) var(--gc-ease),
+    box-shadow var(--gc-dur-state) var(--gc-ease), transform var(--gc-dur-press) var(--gc-ease);
+}
+[data-slot="tabs-trigger"]:active { transform: scale(0.98); }
+[data-slot="tabs-content"][data-state="active"] { animation: gc-panel-in 180ms var(--gc-ease) backwards; }
+[data-slot="switch"] { transition: background-color 180ms var(--gc-ease), box-shadow var(--gc-dur-state) var(--gc-ease); }
+[data-slot="switch-thumb"] { transition: transform 200ms var(--gc-ease), background-color var(--gc-dur-state) var(--gc-ease); }
+[data-slot="slider-thumb"] { transition: box-shadow var(--gc-dur-state) var(--gc-ease), border-color var(--gc-dur-state) var(--gc-ease); }
+[data-slot="progress-indicator"] { transition: transform 240ms var(--gc-ease); }
+[data-slot="input"], [data-slot="textarea"], [data-slot="select-trigger"] {
+  transition: border-color var(--gc-dur-state) var(--gc-ease), box-shadow var(--gc-dur-state) var(--gc-ease),
+    background-color var(--gc-dur-state) var(--gc-ease);
+}
+[data-slot="toggle"] {
+  transition: background-color var(--gc-dur-state) var(--gc-ease), color var(--gc-dur-state) var(--gc-ease),
+    transform var(--gc-dur-press) var(--gc-ease);
+}
+[data-slot="toggle"]:active { transform: scale(0.97); }
+[data-slot="badge"] { transition: background-color var(--gc-dur-state) var(--gc-ease), color var(--gc-dur-state) var(--gc-ease); }
+[data-slot="resizable-handle"] { transition: background-color var(--gc-dur-state) var(--gc-ease); }
+[data-slot="resizable-handle"]:hover, [data-slot="resizable-handle"][data-resize-handle-state="drag"] {
+  background-color: var(--gc-accent-40);
+}
+[data-slot="toast"] { animation-duration: 220ms; animation-timing-function: var(--gc-ease); }
+[data-sonner-toast] { transition-timing-function: var(--gc-ease) !important; }
+[data-sonner-toast] [data-icon] { animation: gc-pop-in 260ms var(--gc-ease) backwards; }
+
+/* tiles FX: elevação contida no hover (a prévia continua sendo o show) */
+.gcfx-tile { transition: transform var(--gc-dur-state) var(--gc-ease), border-color var(--gc-dur-state) var(--gc-ease); }
+button:hover > .gcfx-tile, [role="button"]:hover .gcfx-tile { transform: translateY(-1px) scale(1.04); border-color: var(--gc-accent-40); }
+
+/* reduced-motion: para tudo que é decoração/entrada; spinner continua */
+@media (prefers-reduced-motion: reduce) {
+  .gc-rise, .gc-drop, .gc-panel-in, .gc-pop-in, .gc-pop-centered, .gc-menu-in,
+  .gc-fade-in, .gc-float-y, .gc-galaxy-drift, .gc-stars, .gc-playhead,
+  .gc-logo-stars, [data-slot="tabs-content"][data-state="active"],
+  [data-sonner-toast] [data-icon] { animation: none !important; }
+  .gc-cta::after { display: none; }
+  .gc-choice:hover, .gc-choice:active, .gc-brand:hover,
+  [data-slot="tabs-trigger"]:active, [data-slot="toggle"]:active { transform: none; }
+}

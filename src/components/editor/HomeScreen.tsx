@@ -3,7 +3,7 @@
 // o site se atualiza sozinho ao recarregar).
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -120,7 +120,7 @@ export function HomeScreen({ onOpen, onNew }: { onOpen: (id: string) => void; on
     <div className="relative min-h-screen overflow-y-auto bg-[#080b11] text-zinc-200 timeline-scroll">
       {/* fundo galáxia */}
       <div
-        className="pointer-events-none fixed inset-0"
+        className="gc-galaxy-drift pointer-events-none fixed inset-0"
         style={{
           background:
             "radial-gradient(900px 500px at 12% -8%, var(--gc-accent-10), transparent 65%)," +
@@ -129,9 +129,10 @@ export function HomeScreen({ onOpen, onNew }: { onOpen: (id: string) => void; on
         }}
         aria-hidden
       />
+      <div className="gc-stars pointer-events-none fixed inset-0" aria-hidden />
 
       {/* topo */}
-      <header className="sticky top-0 z-20 border-b border-[#141a24] bg-[#080b11]/85 backdrop-blur">
+      <header className="gc-drop sticky top-0 z-20 border-b border-[#141a24] bg-[#080b11]/85 backdrop-blur">
         <div className="mx-auto flex h-14 max-w-5xl items-center gap-3 px-4">
           <BrandLogo size={34} />
           <div>
@@ -169,18 +170,24 @@ export function HomeScreen({ onOpen, onNew }: { onOpen: (id: string) => void; on
       <main className="relative mx-auto max-w-5xl px-4 pb-20">
         {/* hero */}
         <section className="flex flex-col items-center gap-3 pb-10 pt-14 text-center">
-          <h1 className="text-2xl font-bold tracking-tight text-zinc-100 sm:text-3xl">{t("home.yourEdits")}</h1>
-          <p className="max-w-md text-[13px] leading-relaxed text-zinc-500">{t("home.saveNote")}</p>
+          <h1 className="gc-rise text-2xl font-bold tracking-tight text-zinc-100 sm:text-3xl">{t("home.yourEdits")}</h1>
+          <p className="gc-rise max-w-md text-[13px] leading-relaxed text-zinc-500" style={{ "--gc-delay": "70ms" } as CSSProperties}>{t("home.saveNote")}</p>
+          {/* a régua da timeline com o playhead varrendo — a marca do editor */}
+          <div className="gc-ruler gc-rise mt-1" style={{ "--gc-delay": "130ms" } as CSSProperties} aria-hidden>
+            <span className="gc-ruler-ticks" />
+            <span className="gc-playhead" />
+          </div>
           <Button
             onClick={onNew}
-            className="mt-2 h-11 gap-2 rounded-xl bg-[var(--gc-accent)] px-6 text-[15px] font-bold text-black shadow-[0_0_24px_var(--gc-accent-glow)] transition hover:scale-[1.02] hover:bg-[var(--gc-accent-hover)]"
+            style={{ "--gc-delay": "190ms" } as CSSProperties}
+            className="gc-cta gc-cta-plus gc-rise mt-2 h-11 gap-2 rounded-xl bg-[var(--gc-accent)] px-6 text-[15px] font-bold text-black shadow-[0_0_24px_var(--gc-accent-glow)] transition hover:scale-[1.02] hover:bg-[var(--gc-accent-hover)]"
           >
             <Plus className="h-5 w-5" strokeWidth={2.5} /> {t("home.newEdit")}
           </Button>
 
           {/* no navegador: um convite pro app (legendas com IA + saves em disco) */}
           {!inApp && (
-            <div className="mt-6 flex max-w-md flex-col items-center gap-2 rounded-2xl border border[var(--gc-accent-25)] bg-[#0c1017]/80 px-5 py-4 text-center sm:flex-row sm:text-left">
+            <div style={{ "--gc-delay": "260ms" } as CSSProperties} className="gc-rise mt-6 flex max-w-md flex-col items-center gap-2 rounded-2xl border border[var(--gc-accent-25)] bg-[#0c1017]/80 px-5 py-4 text-center sm:flex-row sm:text-left">
               <MonitorDown className="h-8 w-8 shrink-0 text-[var(--gc-accent)]" />
               <div className="min-w-0 flex-1">
                 <p className="text-[13px] font-semibold text-zinc-200">{t("home.downloadApp")}</p>
@@ -200,8 +207,8 @@ export function HomeScreen({ onOpen, onNew }: { onOpen: (id: string) => void; on
 
         {/* grade de edições */}
         {sorted.length === 0 ? (
-          <section className="flex flex-col items-center gap-3 rounded-2xl border border-dashed border-[#232d3d] bg-[#0c1017] py-16 text-center">
-            <div className="flex h-14 w-14 items-center justify-center rounded-2xl border border-[#232d3d] bg-[#121722]">
+          <section style={{ "--gc-delay": "300ms" } as CSSProperties} className="gc-rise flex flex-col items-center gap-3 rounded-2xl border border-dashed border-[#232d3d] bg-[#0c1017] py-16 text-center">
+            <div className="gc-float-y flex h-14 w-14 items-center justify-center rounded-2xl border border-[#232d3d] bg-[#121722]">
               <Film className="h-6 w-6 text-zinc-600" />
             </div>
             <p className="text-sm text-zinc-400">{t("home.noEdits")}</p>
@@ -209,10 +216,11 @@ export function HomeScreen({ onOpen, onNew }: { onOpen: (id: string) => void; on
           </section>
         ) : (
           <section className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
-            {sorted.map((c) => (
+            {sorted.map((c, i) => (
               <div
                 key={c.id}
-                className="group relative flex cursor-pointer flex-col overflow-hidden rounded-xl border border-[#1c2430] bg-[#0c1017] transition hover:border[var(--gc-accent-40)] hover:shadow-[0_0_24px_var(--gc-accent-10)]"
+                style={{ "--gc-delay": `${Math.min(i, 8) * 45}ms` } as CSSProperties}
+                className="gc-rise group relative flex cursor-pointer flex-col overflow-hidden rounded-xl border border-[#1c2430] bg-[#0c1017] transition duration-200 hover:-translate-y-0.5 hover:border[var(--gc-accent-40)] hover:shadow-[0_8px_28px_var(--gc-accent-10)]"
                 onClick={(e) => {
                   if (editingId === c.id) return; // renomeando: clique no card não abre
                   if (e.detail === 0) return; // ativação por teclado/a11y (Enter) não abre a edição
@@ -222,7 +230,7 @@ export function HomeScreen({ onOpen, onNew }: { onOpen: (id: string) => void; on
                 {/* miniatura */}
                 <div className="relative aspect-video overflow-hidden border-b border-[#141a24] bg-gradient-to-br from-[#10151d] to-[#0a0d14]">
                   {c.thumb ? (
-                    <img src={c.thumb} alt="" className="h-full w-full object-cover opacity-80 transition group-hover:opacity-100" />
+                    <img src={c.thumb} alt="" className="h-full w-full object-cover opacity-80 transition duration-300 group-hover:scale-[1.03] group-hover:opacity-100" />
                   ) : (
                     <div className="flex h-full items-center justify-center">
                       <Film className="h-7 w-7 text-zinc-700" />
@@ -312,7 +320,7 @@ export function HomeScreen({ onOpen, onNew }: { onOpen: (id: string) => void; on
         )}
 
         {/* rodapé */}
-        <footer className="mt-14 flex flex-col items-center gap-2.5 border-t border-[#141a24] pt-6 text-center">
+        <footer className="gc-rise mt-14 flex flex-col items-center gap-2.5 border-t border-[#141a24] pt-6 text-center">
           {/* procurar atualizações é coisa do APP — no navegador o site se atualiza sozinho */}
           {inApp && (
             <button

@@ -233,7 +233,7 @@ export function FloatMenu({
       {clampedX !== null && pos && createPortal(
         <div
           ref={menuRef}
-          className="fixed z-[90] min-w-[218px] overflow-y-auto rounded-lg border border-[#232d3d] bg-[#121722] p-1 text-zinc-200 shadow-[0_12px_36px_rgba(0,0,0,0.55)] timeline-scroll"
+          className="gc-menu-in fixed z-[90] min-w-[218px] overflow-y-auto rounded-lg border border-[#232d3d] bg-[#121722] p-1 text-zinc-200 shadow-[0_12px_36px_rgba(0,0,0,0.55)] timeline-scroll"
           style={{
             left: clampedX,
             top: openUp ? undefined : pos.y,
@@ -263,7 +263,7 @@ export function FloatMenu({
               >
                 <button
                   type="button"
-                  className={`flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-xs hover:bg-[#1c2430] ${
+                  className={`flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-xs transition-colors duration-150 hover:bg-[#1c2430] ${
                     subOpen === i ? "bg-[#1c2430]" : ""
                   }`}
                 >
@@ -290,7 +290,7 @@ export function FloatMenu({
                     close();
                     it.onClick?.();
                   }}
-                  className={`flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-xs transition hover:bg-[#1c2430] disabled:pointer-events-none disabled:opacity-40 ${
+                  className={`flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-xs transition-colors duration-150 hover:bg-[#1c2430] disabled:pointer-events-none disabled:opacity-40 ${
                     it.danger ? "text-red-400" : ""
                   }`}
                 >
@@ -309,7 +309,7 @@ export function FloatMenu({
       {subOpen >= 0 && subAnchor && pos && createPortal(
         <div
           ref={subRef}
-          className="fixed z-[92] min-w-[170px] overflow-y-auto rounded-lg border border-[#232d3d] bg-[#121722] p-1 text-zinc-200 shadow-[0_12px_36px_rgba(0,0,0,0.55)] timeline-scroll"
+          className="gc-menu-in fixed z-[92] min-w-[170px] overflow-y-auto rounded-lg border border-[#232d3d] bg-[#121722] p-1 text-zinc-200 shadow-[0_12px_36px_rgba(0,0,0,0.55)] timeline-scroll"
           style={{ left: -9999, top: -9999 }} // posicionado pelo layoutEffect após medir
           onMouseEnter={() => window.clearTimeout(subCloseTimer.current)}
           onMouseLeave={scheduleSubClose}
@@ -332,7 +332,7 @@ export function FloatMenu({
                   close();
                   c.onClick?.();
                 }}
-                className={`flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-xs hover:bg-[#1c2430] ${
+                className={`flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-xs transition-colors duration-150 hover:bg-[#1c2430] ${
                   c.danger ? "text-red-400" : ""
                 }`}
               >

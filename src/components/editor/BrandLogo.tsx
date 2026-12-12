@@ -8,7 +8,7 @@
 export function BrandLogo({ size = 32, glow = true }: { size?: number; glow?: boolean }) {
   return (
     <span
-      className="relative inline-flex shrink-0 items-center justify-center overflow-hidden rounded-[22.7%] border border-white/10"
+      className="gc-brand relative inline-flex shrink-0 items-center justify-center overflow-hidden rounded-[22.7%] border border-white/10"
       style={{
         width: size,
         height: size,
@@ -20,7 +20,7 @@ export function BrandLogo({ size = 32, glow = true }: { size?: number; glow?: bo
         <rect width="512" height="512" rx="116" fill="#0e1430" />
 
         {/* estrelas */}
-        <g fill="#e2e8f0">
+        <g fill="#e2e8f0" className="gc-logo-stars">
           <circle cx="92" cy="96" r="5" opacity="0.85" />
           <circle cx="150" cy="58" r="3" opacity="0.5" />
           <circle cx="428" cy="120" r="4" opacity="0.7" />

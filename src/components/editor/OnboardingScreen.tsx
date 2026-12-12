@@ -71,7 +71,7 @@ export function OnboardingScreen({ onDone }: { onDone: () => void }) {
     <div className="relative flex min-h-screen flex-col items-center overflow-y-auto bg-[#080b11] px-4 py-10 text-zinc-200 timeline-scroll">
       {/* fundo galáxia */}
       <div
-        className="pointer-events-none fixed inset-0"
+        className="gc-galaxy-drift pointer-events-none fixed inset-0"
         style={{
           background:
             "radial-gradient(900px 500px at 12% -8%, var(--gc-accent-10), transparent 65%)," +
@@ -80,9 +80,10 @@ export function OnboardingScreen({ onDone }: { onDone: () => void }) {
         }}
         aria-hidden
       />
+      <div className="gc-stars pointer-events-none fixed inset-0" aria-hidden />
       <div className="relative flex w-full max-w-md flex-1 flex-col">
         {/* topo: logo + passo */}
-        <div className="mb-8 flex flex-col items-center gap-3 text-center">
+        <div className="gc-rise mb-8 flex flex-col items-center gap-3 text-center">
           <BrandLogo size={64} />
           <div>
             <h1 className="text-xl font-bold tracking-tight text-zinc-100">
@@ -94,7 +95,7 @@ export function OnboardingScreen({ onDone }: { onDone: () => void }) {
 
         {/* ---- passo 1: idioma ---- */}
         {step === 1 && (
-          <div className="space-y-4">
+          <div className="gc-panel-in space-y-4">
             <div>
               <h2 className="mb-1 flex items-center gap-2 text-lg font-semibold text-zinc-100">
                 <Languages className="h-5 w-5 text-sky-400" /> {t("ob.langTitle")}
@@ -106,7 +107,7 @@ export function OnboardingScreen({ onDone }: { onDone: () => void }) {
                 <button
                   key={l.id}
                   onClick={() => setLang(l.id)}
-                  className={`flex flex-col items-center gap-1.5 rounded-xl border p-3 transition ${
+                  className={`flex flex-col items-center gap-1.5 gc-choice rounded-xl border p-3 ${
                     lang === l.id ? "border-[var(--gc-accent)] bg[var(--gc-accent-10)]" : "border-[#2a3546] hover:border-[#3a4759]"
                   }`}
                 >
@@ -120,7 +121,7 @@ export function OnboardingScreen({ onDone }: { onDone: () => void }) {
 
         {/* ---- passo 2: cor do app ---- */}
         {step === 2 && (
-          <div className="space-y-4">
+          <div className="gc-panel-in space-y-4">
             <div>
               <h2 className="mb-1 flex items-center gap-2 text-lg font-semibold text-zinc-100">
                 <Palette className="h-5 w-5 text-fuchsia-400" /> {t("ob.colorTitle")}
@@ -134,7 +135,7 @@ export function OnboardingScreen({ onDone }: { onDone: () => void }) {
                   onClick={() => setSettings({ accent: a.id })}
                   title={a.label}
                   aria-label={a.label}
-                  className={`flex h-16 items-center justify-center rounded-xl border-2 transition hover:scale-105 ${
+                  className={`flex h-16 items-center justify-center gc-choice rounded-xl border-2 hover:scale-105 ${
                     accent === a.id ? "border-white shadow-[0_0_14px_var(--gc-accent-50)]" : "border-transparent"
                   }`}
                   style={{ background: `linear-gradient(135deg, ${a.hex}, ${a.deep})` }}
@@ -154,7 +155,7 @@ export function OnboardingScreen({ onDone }: { onDone: () => void }) {
 
         {/* ---- passo 3 (só no app): modelos de IA de legendas ---- */}
         {step === 3 && inApp && (
-          <div className="space-y-4">
+          <div className="gc-panel-in space-y-4">
             <div>
               <h2 className="mb-1 flex items-center gap-2 text-lg font-semibold text-zinc-100">
                 <Sparkles className="h-5 w-5 text-[var(--gc-accent)]" /> {t("ob.aiTitle")}
@@ -172,7 +173,7 @@ export function OnboardingScreen({ onDone }: { onDone: () => void }) {
                     type="button"
                     disabled={!!downloading}
                     onClick={() => setPick((p) => ({ ...p, [id]: !p[id] }))}
-                    className={`flex w-full items-center gap-3 rounded-xl border p-3 text-left transition ${
+                    className={`flex w-full items-center gap-3 gc-choice rounded-xl border p-3 text-left ${
                       pick[id] ? "border-[var(--gc-accent)] bg[var(--gc-accent-10)]" : "border-[#2a3546] hover:border-[#3a4759]"
                     } ${done ? "opacity-60" : ""}`}
                   >
@@ -210,15 +211,15 @@ export function OnboardingScreen({ onDone }: { onDone: () => void }) {
 
         {/* ---- passo final: tudo pronto ---- */}
         {step === totalSteps && (
-          <div className="flex flex-1 flex-col items-center justify-center gap-4 py-10 text-center">
-            <div className="flex h-20 w-20 items-center justify-center rounded-full border border[var(--gc-accent-40)] bg[var(--gc-accent-10)]">
+          <div className="gc-panel-in flex flex-1 flex-col items-center justify-center gap-4 py-10 text-center">
+            <div className="gc-pop-in flex h-20 w-20 items-center justify-center rounded-full border border[var(--gc-accent-40)] bg[var(--gc-accent-10)]">
               <PartyPopper className="h-9 w-9 text-[var(--gc-accent)]" />
             </div>
             <h2 className="text-2xl font-bold text-zinc-100">{t("ob.ready")}</h2>
             <p className="max-w-xs text-[13px] leading-relaxed text-zinc-500">{t("ob.readySub")}</p>
             <Button
               onClick={finish}
-              className="mt-2 h-12 gap-2 rounded-xl bg-[var(--gc-accent)] px-8 text-[15px] font-bold text-black shadow-[0_0_24px_var(--gc-accent-glow)] transition hover:scale-[1.02] hover:bg-[var(--gc-accent-hover)]"
+              className="gc-cta mt-2 h-12 gap-2 rounded-xl bg-[var(--gc-accent)] px-8 text-[15px] font-bold text-black shadow-[0_0_24px_var(--gc-accent-glow)] transition hover:scale-[1.02] hover:bg-[var(--gc-accent-hover)]"
             >
               {t("ob.start")} <ArrowRight className="h-5 w-5" />
             </Button>
@@ -241,7 +242,7 @@ export function OnboardingScreen({ onDone }: { onDone: () => void }) {
               {Array.from({ length: totalSteps }, (_, i) => (
                 <span
                   key={i}
-                  className={`h-1.5 rounded-full transition-all ${
+                  className={`h-1.5 rounded-full transition-[width,background-color] duration-300 ${
                     i + 1 === step ? "w-5 bg-[var(--gc-accent)]" : i + 1 < step ? "w-1.5 bg-[var(--gc-accent-50)]" : "w-1.5 bg-[#2a3546]"
                   }`}
                 />
