@@ -160,7 +160,7 @@ html.dark {
   --secondary: oklch(0.26 0.014 250);
   --secondary-foreground: oklch(0.94 0 0);
   --muted: oklch(0.26 0.014 250);
-  --muted-foreground: oklch(0.65 0 0);
+  --muted-foreground: oklch(0.72 0 0);
   --accent: oklch(0.26 0.014 250);
   --accent-foreground: oklch(0.94 0 0);
   --destructive: oklch(0.64 0.21 25);
@@ -570,3 +570,48 @@ canvas {
 .gcfx-c-wave { animation: gcfx-c-wave 1.8s ease-in-out infinite; }
 .gcfx-c-breathe { animation: gcfx-c-breathe 2.4s ease-in-out infinite; }
 .gcfx-c-pendulum { animation: gcfx-c-pendulum 1.8s ease-in-out infinite; }
+
+
+/* ============================================================
+   Refinamento UX: foco, toque, leitura e motion contido.
+   Identidade (accent, superfícies, tipografia) intacta; as
+   prévias FX são o produto e seguem animando (só param em
+   prefers-reduced-motion, regra que já existia p/ os tiles).
+   ============================================================ */
+:root { --gc-ease: cubic-bezier(0.22, 1, 0.36, 1); }
+
+html { -webkit-tap-highlight-color: transparent; }
+body { text-wrap: pretty; }
+h1, h2, h3 { text-wrap: balance; }
+
+/* foco visível de reserva p/ botões/links fora dos primitivos ui/* */
+button:focus-visible, a:focus-visible, [tabindex]:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+
+/* placeholder legível (sem opacity que derruba o contraste) */
+::placeholder { opacity: 1; }
+
+/* seleção com a cor da casa, texto escuro legível sobre o accent */
+::selection { background: var(--gc-accent); color: #0a0f0a; }
+
+/* toque: sem atraso de double-tap zoom nos controles */
+button, a, input, select, textarea, [role="button"], [role="tab"], [role="switch"] {
+  touch-action: manipulation;
+}
+
+/* press consistente nos controles crus (os primitivos já têm o seu) */
+@media (prefers-reduced-motion: no-preference) {
+  button:not([data-slot="button"]):active { transform: scale(0.98); }
+}
+
+/* reduced-motion: interface para; spinner de loading continua
+   (é feedback de estado, não decoração) */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+  .animate-spin { transition-duration: inherit !important; }
+}
