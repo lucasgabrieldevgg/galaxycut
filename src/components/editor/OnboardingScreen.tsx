@@ -68,7 +68,7 @@ export function OnboardingScreen({ onDone }: { onDone: () => void }) {
   }
 
   return (
-    <div className="relative flex min-h-screen flex-col items-center overflow-y-auto bg-[#080b11] px-4 py-10 text-zinc-200 timeline-scroll">
+    <div className="gc-onboard relative flex min-h-screen flex-col items-center overflow-y-auto bg-[#080b11] px-4 py-10 text-zinc-200 timeline-scroll">
       {/* fundo galáxia */}
       <div
         className="gc-galaxy-drift pointer-events-none fixed inset-0"
@@ -90,6 +90,11 @@ export function OnboardingScreen({ onDone }: { onDone: () => void }) {
               Galaxy<span className="text-[var(--gc-accent)]">Cut</span>
             </h1>
             <p className="mt-1 text-[12px] text-zinc-500">{step === 1 ? t("ob.welcomeSub") : t("ob.step", { n: step - 1, total: totalSteps - 1 })}</p>
+          </div>
+          {/* régua da timeline com playhead varrendo: a assinatura viva também na primeira tela */}
+          <div className="gc-ruler" aria-hidden>
+            <span className="gc-ruler-ticks" />
+            <span className="gc-playhead" />
           </div>
         </div>
 

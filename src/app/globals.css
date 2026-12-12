@@ -809,3 +809,26 @@ html.anim-pending:not(.anim-ready) .gc-panel-in,html.anim-pending:not(.anim-read
   .gc-rise,.gc-drop,.gc-panel-in,.gc-fade-in{animation:gc-rm-fade .4s ease-out both!important;animation-duration:.4s!important;animation-iteration-count:1!important;animation-delay:0ms!important}
   .gc-cta::after{animation:none!important}
 }
+
+/* ===== vida visível na primeira tela: "corte preciso" =====
+   Diagnóstico: quem chega cai no onboarding, onde só havia deriva de
+   fundo (18s) e estrelas piscando — nada se mexia perceptivelmente.
+   Agora a régua com playhead varrendo vive também no onboarding, o
+   playhead ganhou corpo/brilho e a logo flutua; na home o mesmo
+   playhead varre mais rápido. Editor intocado. Só transform/opacity. */
+.gc-onboard .gc-brand{animation:gc-logo-float 3.2s ease-in-out infinite}
+@keyframes gc-logo-float{0%,100%{transform:translateY(0) rotate(-2deg)}50%{transform:translateY(-8px) rotate(2deg)}}
+.gc-ruler{height:22px}
+.gc-playhead{animation-duration:2.6s}
+.gc-playhead::before{width:3px;margin-left:-1.5px;box-shadow:0 0 12px var(--gc-accent-glow),0 0 3px var(--gc-accent)}
+.gc-playhead::after{width:10px;height:10px;margin-left:-5px;top:-2px;box-shadow:0 0 10px var(--gc-accent-glow)}
+.gc-ruler::before,.gc-ruler::after{height:8px;animation:gc-clip-pulse 2.6s ease-in-out infinite}
+.gc-ruler::after{animation-delay:-1.3s}
+@keyframes gc-clip-pulse{0%,100%{opacity:.55}50%{opacity:1}}
+@keyframes gc-sheen{0%{transform:translateX(-180%) skewX(-18deg)}45%,100%{transform:translateX(320%) skewX(-18deg)}}
+@media (hover:none){.gc-cta::after{animation-duration:3.4s}}
+.gc-float-y{animation-duration:2.8s}
+@keyframes gc-float-y{0%,100%{transform:translateY(0)}50%{transform:translateY(-9px)}}
+@media (prefers-reduced-motion:reduce){
+  .gc-onboard .gc-brand,.gc-ruler::before,.gc-ruler::after{animation:none!important}
+}
