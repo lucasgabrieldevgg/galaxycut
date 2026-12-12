@@ -1,3 +1,5 @@
+[Português (BR)](README.pt-BR.md)
+
 # GalaxyCut
 
 [![CI](https://github.com/lucasgabrieldevgg/galaxycut/actions/workflows/ci.yml/badge.svg)](https://github.com/lucasgabrieldevgg/galaxycut/actions/workflows/ci.yml)
@@ -114,6 +116,6 @@ That's it — the token lives only on the server side.
 
 MIT — see [LICENSE](LICENSE).
 
-## 🎨 Identity — EDITING SUITE
+## Identity — EDITING SUITE
 
-**Archivo** for the UI (industrial, compact — the face of an NLE) and **Martian Mono** for timecodes and tabular numbers. No template-default fonts (Geist/Inter). The accent color stays user-selectable in settings — that's a feature, not noise.
+**Archivo** for the UI (industrial, compact — the face of an NLE) and **Martian Mono** for timecodes and tabular numbers. No template-default fonts (Geist/Inter). The accent color stays user-selectable in settings — that's a feature, not noise. The logo is flat solid color (deep-space navy, sky orbit, amber planet, green play) — no gradients. Note: the raster icons (`public/icon-*.png`, `docs/banner.png`, desktop icons) still carry the previous gradient render; regenerate them from `public/logo.svg` with `scripts/gen-icons.mjs` (Playwright) to match.

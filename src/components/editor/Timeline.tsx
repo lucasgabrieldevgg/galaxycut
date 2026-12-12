@@ -1637,7 +1637,7 @@ function ClipContent({
           </span>
         )}
         {clip.animation && (clip.animation.inType || clip.animation.outType || clip.animation.comboType) && (
-          <span className="flex items-center gap-0.5 rounded-sm bg-violet-500/25 px-0.5 text-[8px] font-bold leading-none text-violet-300" title="Animação ativa">
+          <span className="flex items-center gap-0.5 rounded-sm bg-[var(--gc-accent-25)] px-0.5 text-[8px] font-bold leading-none text-[var(--gc-accent-text)]" title="Animação ativa">
             <Wand2 className="h-2 w-2" />anim
           </span>
         )}

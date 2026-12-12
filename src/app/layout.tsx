@@ -32,11 +32,13 @@ export const metadata: Metadata = {
     description: DESCRIPTION,
     type: "website",
     siteName: "GalaxyCut",
+    images: [{ url: "icon-512.png", width: 512, height: 512, alt: "GalaxyCut" }],
   },
   twitter: {
     card: "summary_large_image",
     title: "GalaxyCut — Free video editor in your browser",
     description: DESCRIPTION,
+    images: ["icon-512.png"],
   },
 };
 

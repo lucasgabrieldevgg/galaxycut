@@ -600,8 +600,8 @@ async function scanEntry(entry: ScanEntry, currentPath: string[]): Promise<{ fil
             <TabsTrigger value="effects" className="h-7 gap-1 px-1 text-[10px] truncate text-zinc-400 data-[state=active]:bg-[#232d3d] data-[state=active]:text-emerald-300 font-medium" title={t("mp.effects")}>
               <Sparkles className="h-3 w-3 shrink-0 text-emerald-400" /> <span className="truncate">{t("mp.effects")}</span>
             </TabsTrigger>
-            <TabsTrigger value="animations" className="h-7 gap-1 px-1 text-[10px] truncate text-zinc-400 data-[state=active]:bg-[#232d3d] data-[state=active]:text-violet-300 font-medium" title={t("mp.animations")}>
-              <Wand2 className="h-3 w-3 shrink-0 text-violet-400" /> <span className="truncate">Animar</span>
+            <TabsTrigger value="animations" className="h-7 gap-1 px-1 text-[10px] truncate text-zinc-400 data-[state=active]:bg-[#232d3d] data-[state=active]:text-[var(--gc-accent-text)] font-medium" title={t("mp.animations")}>
+              <Wand2 className="h-3 w-3 shrink-0 text-[var(--gc-accent)]" /> <span className="truncate">Animar</span>
             </TabsTrigger>
             <TabsTrigger value="text" className="h-7 gap-1 px-1 text-[10px] truncate text-zinc-400 data-[state=active]:bg-[#232d3d] data-[state=active]:text-zinc-100 font-medium" title={t("mp.text")}>
               <Type className="h-3 w-3 shrink-0" /> <span className="truncate">{t("mp.text")}</span>
@@ -1045,7 +1045,7 @@ async function scanEntry(entry: ScanEntry, currentPath: string[]): Promise<{ fil
                     <button
                       key={anim.type}
                       onClick={() => applyAnimationToSelection(anim.type, "in")}
-                      className="flex items-center gap-2 rounded border border-[#1e2633] bg-[#121722] p-1.5 text-left text-[11px] text-zinc-300 transition hover:border-violet-400/50 hover:bg-[#161c2a]"
+                      className="flex items-center gap-2 rounded border border-[#1e2633] bg-[#121722] p-1.5 text-left text-[11px] text-zinc-300 transition hover:border-[var(--gc-accent-50)] hover:bg-[#161c2a]"
                     >
                       <FxTile kind="animIn" type={anim.type} size="md" className="shrink-0" />
                       <span className="truncate">{anim.label}</span>
@@ -1061,7 +1061,7 @@ async function scanEntry(entry: ScanEntry, currentPath: string[]): Promise<{ fil
                     <button
                       key={anim.type}
                       onClick={() => applyAnimationToSelection(anim.type, "combo")}
-                      className="flex items-center gap-2 rounded border border-[#1e2633] bg-[#121722] p-1.5 text-left text-[11px] text-zinc-300 transition hover:border-violet-400/50 hover:bg-[#161c2a]"
+                      className="flex items-center gap-2 rounded border border-[#1e2633] bg-[#121722] p-1.5 text-left text-[11px] text-zinc-300 transition hover:border-[var(--gc-accent-50)] hover:bg-[#161c2a]"
                     >
                       <FxTile kind="animCombo" type={anim.type} size="md" className="shrink-0" />
                       <span className="truncate">{anim.label}</span>
@@ -1077,7 +1077,7 @@ async function scanEntry(entry: ScanEntry, currentPath: string[]): Promise<{ fil
                     <button
                       key={anim.type}
                       onClick={() => applyAnimationToSelection(anim.type, "out")}
-                      className="flex items-center gap-2 rounded border border-[#1e2633] bg-[#121722] p-1.5 text-left text-[11px] text-zinc-300 transition hover:border-violet-400/50 hover:bg-[#161c2a]"
+                      className="flex items-center gap-2 rounded border border-[#1e2633] bg-[#121722] p-1.5 text-left text-[11px] text-zinc-300 transition hover:border-[var(--gc-accent-50)] hover:bg-[#161c2a]"
                     >
                       <FxTile kind="animOut" type={anim.type} size="md" className="shrink-0" />
                       <span className="truncate">{anim.label}</span>

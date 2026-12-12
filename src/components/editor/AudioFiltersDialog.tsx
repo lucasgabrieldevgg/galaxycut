@@ -474,7 +474,7 @@ export function AudioFiltersDialog({
             <div className="rounded-lg border border-[#1e2638] bg-[#141a26] p-3 space-y-3">
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-2">
-                  <ShieldAlert className="h-4 w-4 text-violet-400" />
+                  <ShieldAlert className="h-4 w-4 text-[var(--gc-accent)]" />
                   <div>
                     <h4 className="text-xs font-semibold text-zinc-200">Portão de Ruído (Noise Gate)</h4>
                     <p className="text-[10px] text-zinc-400">Silencia o chiado de fundo entre as falas (ar-condicionado, ventilador, ruído de rua)</p>

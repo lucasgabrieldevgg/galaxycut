@@ -73,7 +73,7 @@ export function AnimationInspector({ clip }: { clip: Clip }) {
     <div className="rounded-lg border border-[#2a3546] bg-[#0e1320] p-3 space-y-3">
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-1.5">
-          <Sparkles className="h-4 w-4 text-violet-400" />
+          <Sparkles className="h-4 w-4 text-[var(--gc-accent)]" />
           <span className="text-xs font-semibold text-zinc-200">Animações Prontas (1-Clique)</span>
         </div>
         {(anim.inType || anim.outType || anim.comboType) && (
@@ -93,13 +93,13 @@ export function AnimationInspector({ clip }: { clip: Clip }) {
 
       <Tabs defaultValue="in" className="w-full">
         <TabsList className="grid grid-cols-3 h-7 bg-[#151b26] p-0.5">
-          <TabsTrigger value="in" className="h-6 text-[10px] data-[state=active]:bg-violet-600/30 data-[state=active]:text-violet-300">
+          <TabsTrigger value="in" className="h-6 text-[10px] data-[state=active]:bg-[var(--gc-accent-30)] data-[state=active]:text-[var(--gc-accent-text)]">
             Entrada (In)
           </TabsTrigger>
-          <TabsTrigger value="out" className="h-6 text-[10px] data-[state=active]:bg-violet-600/30 data-[state=active]:text-violet-300">
+          <TabsTrigger value="out" className="h-6 text-[10px] data-[state=active]:bg-[var(--gc-accent-30)] data-[state=active]:text-[var(--gc-accent-text)]">
             Saída (Out)
           </TabsTrigger>
-          <TabsTrigger value="combo" className="h-6 text-[10px] data-[state=active]:bg-violet-600/30 data-[state=active]:text-violet-300">
+          <TabsTrigger value="combo" className="h-6 text-[10px] data-[state=active]:bg-[var(--gc-accent-30)] data-[state=active]:text-[var(--gc-accent-text)]">
             Combo / Loop
           </TabsTrigger>
         </TabsList>
@@ -116,8 +116,8 @@ export function AnimationInspector({ clip }: { clip: Clip }) {
                   onClick={() => setIn(item.type)}
                   className={`flex flex-col items-center justify-center p-1.5 rounded-md border text-center transition ${
                     active
-                      ? "border-violet-400 bg-violet-500/20 text-violet-200 shadow-[0_0_8px_rgba(139,92,246,0.3)]"
-                      : "border-[#232d3d] bg-[#121722] text-zinc-400 hover:border-violet-500/50 hover:text-zinc-200"
+                      ? "border-[var(--gc-accent)] bg-[var(--gc-accent-20)] text-[var(--gc-accent-text)] shadow-[0_0_8px_var(--gc-accent-glow)]"
+                      : "border-[#232d3d] bg-[#121722] text-zinc-400 hover:border-[var(--gc-accent-50)] hover:text-zinc-200"
                   }`}
                 >
                   <FxTile kind="animIn" type={item.type} size="md" className="mb-0.5" />
@@ -130,7 +130,7 @@ export function AnimationInspector({ clip }: { clip: Clip }) {
             <div className="space-y-1 rounded bg-[#121722] p-2 border border-[#232d3d]">
               <div className="flex items-center justify-between text-[10px] text-zinc-400">
                 <span>Duração da Entrada</span>
-                <span className="font-mono text-violet-300">{(anim.inDuration ?? 0.5).toFixed(2)}s</span>
+                <span className="font-mono text-[var(--gc-accent-text)]">{(anim.inDuration ?? 0.5).toFixed(2)}s</span>
               </div>
               <Slider
                 value={[anim.inDuration ?? 0.5]}
@@ -156,8 +156,8 @@ export function AnimationInspector({ clip }: { clip: Clip }) {
                   onClick={() => setOut(item.type)}
                   className={`flex flex-col items-center justify-center p-1.5 rounded-md border text-center transition ${
                     active
-                      ? "border-violet-400 bg-violet-500/20 text-violet-200 shadow-[0_0_8px_rgba(139,92,246,0.3)]"
-                      : "border-[#232d3d] bg-[#121722] text-zinc-400 hover:border-violet-500/50 hover:text-zinc-200"
+                      ? "border-[var(--gc-accent)] bg-[var(--gc-accent-20)] text-[var(--gc-accent-text)] shadow-[0_0_8px_var(--gc-accent-glow)]"
+                      : "border-[#232d3d] bg-[#121722] text-zinc-400 hover:border-[var(--gc-accent-50)] hover:text-zinc-200"
                   }`}
                 >
                   <FxTile kind="animOut" type={item.type} size="md" className="mb-0.5" />
@@ -170,7 +170,7 @@ export function AnimationInspector({ clip }: { clip: Clip }) {
             <div className="space-y-1 rounded bg-[#121722] p-2 border border-[#232d3d]">
               <div className="flex items-center justify-between text-[10px] text-zinc-400">
                 <span>Duração da Saída</span>
-                <span className="font-mono text-violet-300">{(anim.outDuration ?? 0.5).toFixed(2)}s</span>
+                <span className="font-mono text-[var(--gc-accent-text)]">{(anim.outDuration ?? 0.5).toFixed(2)}s</span>
               </div>
               <Slider
                 value={[anim.outDuration ?? 0.5]}
@@ -196,8 +196,8 @@ export function AnimationInspector({ clip }: { clip: Clip }) {
                   onClick={() => setCombo(item.type)}
                   className={`flex flex-col items-center justify-center p-1.5 rounded-md border text-center transition ${
                     active
-                      ? "border-violet-400 bg-violet-500/20 text-violet-200 shadow-[0_0_8px_rgba(139,92,246,0.3)]"
-                      : "border-[#232d3d] bg-[#121722] text-zinc-400 hover:border-violet-500/50 hover:text-zinc-200"
+                      ? "border-[var(--gc-accent)] bg-[var(--gc-accent-20)] text-[var(--gc-accent-text)] shadow-[0_0_8px_var(--gc-accent-glow)]"
+                      : "border-[#232d3d] bg-[#121722] text-zinc-400 hover:border-[var(--gc-accent-50)] hover:text-zinc-200"
                   }`}
                 >
                   <FxTile kind="animCombo" type={item.type} size="md" className="mb-0.5" />
@@ -210,7 +210,7 @@ export function AnimationInspector({ clip }: { clip: Clip }) {
             <div className="space-y-1 rounded bg-[#121722] p-2 border border-[#232d3d]">
               <div className="flex items-center justify-between text-[10px] text-zinc-400">
                 <span>Velocidade do Movimento</span>
-                <span className="font-mono text-violet-300">{(anim.comboSpeed ?? 1).toFixed(1)}×</span>
+                <span className="font-mono text-[var(--gc-accent-text)]">{(anim.comboSpeed ?? 1).toFixed(1)}×</span>
               </div>
               <Slider
                 value={[anim.comboSpeed ?? 1]}
