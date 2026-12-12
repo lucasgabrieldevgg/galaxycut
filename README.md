@@ -105,6 +105,11 @@ To enable one-click sending, the project owner sets a GitHub token as a Vercel e
 
 That's it — the token lives only on the server side.
 
+## Related repositories
+
+- [galaxycut-ai-releases](https://github.com/lucasgabrieldevgg/galaxycut-ai-releases) — distribution channel for the desktop app (Linux AppImage, no-FUSE installer and the auto-update feed)
+- [galaxycut-skills](https://github.com/lucasgabrieldevgg/galaxycut-skills) — companion skills repository for GalaxyCut
+
 ## License
 
 MIT — see [LICENSE](LICENSE).
