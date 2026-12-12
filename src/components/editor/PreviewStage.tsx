@@ -17,6 +17,7 @@
 //    mexer e deixa o clipe onde estava.
 "use client";
 
+import { t as tr } from "@/lib/editor/i18n";
 import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { useProject, usePlayback } from "@/lib/editor/store";
@@ -201,14 +202,14 @@ export function PreviewStage({ canvasRef }: { canvasRef: React.RefObject<HTMLCan
 
   const toggleKeyframeAtPlayhead = () => {
     if (!selected || !isInsideClip) {
-      toast.info("Posicione a agulha dentro do clipe para marcar o losango ◆");
+      toast.info(tr("msg.keyframeNeedPlayhead"));
       return;
     }
     const addOrUpdateKeyframe = useProject.getState().addOrUpdateKeyframe;
     const deleteKeyframe = useProject.getState().deleteKeyframe;
     if (currentKf) {
       deleteKeyframe(selected.id, currentKf.id);
-      toast.success("Losango ◆ removido neste ponto");
+      toast.success(tr("msg.keyframeRemoved"));
     } else {
       addOrUpdateKeyframe(selected.id, tRel, {
         x: selected.x,
@@ -217,7 +218,7 @@ export function PreviewStage({ canvasRef }: { canvasRef: React.RefObject<HTMLCan
         rotation: selected.rotation,
         opacity: selected.opacity,
       });
-      toast.success("Losango ◆ marcado! Mova a figura na tela para animar.");
+      toast.success(tr("msg.keyframeMarked"));
     }
     engine.markDirty();
   };

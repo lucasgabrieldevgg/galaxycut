@@ -32,12 +32,28 @@ export interface SharePayload {
 
 /** tamanho máximo do link codificado — acima disso o link é inviável de colar */
 export const MAX_ENCODED_CHARS = 2_500_000;
-/** defesa contra link forjado gigante: limite do payload já decodificado */
-const MAX_DECODED_BYTES = 20_000_000;
+/** defesa contra link forjado gigante: teto do payload DESCOMPRIMIDO,
+ *  aplicado DURANTE a descompressão (stream) — nunca depois de materializar */
+export const MAX_DECOMPRESSED_BYTES = 20_000_000;
+/** razão máxima descomprimido/comprimido: JSON de edição de verdade fica
+ *  muito abaixo disso; acima é bomba de descompressão (link de KB → GB) */
+export const MAX_COMPRESSION_RATIO = 100;
+/** abaixo disso a razão não é cobrada (payload pequeno e repetitivo é normal) */
+const RATIO_FLOOR_BYTES = 64_000;
+/** prazo pra descomprimir: link legítimo leva milissegundos */
+const DECOMPRESS_TIMEOUT_MS = 5_000;
 /** limites de sanidade do conteúdo (idem) */
 const MAX_CLIPS = 2000;
 const MAX_TRACKS = 64;
 const MAX_MEDIA = 2000;
+const MAX_FOLDERS = 512;
+
+/** limites da leitura do link (injetáveis só pra teste, com payload pequeno) */
+export interface ShareParseLimits {
+  maxDecompressedBytes?: number;
+  maxCompressionRatio?: number;
+  timeoutMs?: number;
+}
 
 /** metadados de UI de cada nível (nome/descrição vêm do i18n) */
 export const SHARE_LEVEL_INFO: { id: ShareLevel; nameKey: string; descKey: string }[] = [
@@ -66,9 +82,42 @@ async function gzipText(text: string): Promise<Uint8Array<ArrayBuffer>> {
   return new Uint8Array(await new Response(stream).arrayBuffer());
 }
 
-async function gunzipToText(bytes: Uint8Array<ArrayBuffer>): Promise<string> {
+/**
+ * Descomprime com teto de tamanho, razão e prazo DURANTE o stream.
+ * Antes era `new Response(stream).text()` sem limite: o teto só era checado
+ * depois de expandir tudo — um link de ~2,5 MB podia virar GBs e travar a
+ * aba (pior no PC fraco). Aqui a leitura para no primeiro chunk que estoura
+ * qualquer limite, com erro claro (share/too-big | share/bomb | share/timeout).
+ */
+async function gunzipToText(bytes: Uint8Array<ArrayBuffer>, limits?: ShareParseLimits): Promise<string> {
+  const maxBytes = limits?.maxDecompressedBytes ?? MAX_DECOMPRESSED_BYTES;
+  const maxRatio = limits?.maxCompressionRatio ?? MAX_COMPRESSION_RATIO;
+  const deadline = Date.now() + (limits?.timeoutMs ?? DECOMPRESS_TIMEOUT_MS);
   const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream("gzip"));
-  return await new Response(stream).text();
+  const reader = stream.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  try {
+    for (;;) {
+      if (Date.now() >= deadline) throw new Error("share/timeout");
+      const { done, value } = await reader.read();
+      if (done) break;
+      total += value.byteLength;
+      if (total > RATIO_FLOOR_BYTES && total > bytes.length * maxRatio) throw new Error("share/bomb");
+      if (total > maxBytes) throw new Error("share/too-big");
+      chunks.push(value);
+    }
+  } catch (err) {
+    await reader.cancel().catch(() => undefined);
+    throw err;
+  }
+  const out = new Uint8Array(total);
+  let off = 0;
+  for (const c of chunks) {
+    out.set(c, off);
+    off += c.byteLength;
+  }
+  return new TextDecoder().decode(out);
 }
 
 function toB64Url(bytes: Uint8Array): string {
@@ -123,17 +172,18 @@ export function shareIsDirectVideo(): boolean {
   return /[&?]w=1(?:&|$)/.test(location.hash);
 }
 
-export async function parseShareLink(encoded: string): Promise<SharePayload> {
+export async function parseShareLink(encoded: string, limits?: ShareParseLimits): Promise<SharePayload> {
   if (encoded.length > MAX_ENCODED_CHARS) throw new Error("share/too-big");
   const bytes = fromB64Url(encoded);
-  if (bytes.length > MAX_DECODED_BYTES) throw new Error("share/too-big");
   let text: string;
   try {
-    text = await gunzipToText(bytes);
-  } catch {
+    text = await gunzipToText(bytes, limits);
+  } catch (err) {
+    // limites de segurança têm erro próprio e claro; o resto é gzip quebrado
+    const msg = err instanceof Error ? err.message : "";
+    if (msg === "share/too-big" || msg === "share/bomb" || msg === "share/timeout") throw err;
     throw new Error("share/bad-gzip");
   }
-  if (text.length > MAX_DECODED_BYTES) throw new Error("share/too-big");
   let raw: unknown;
   try {
     raw = JSON.parse(text);
@@ -163,6 +213,52 @@ function isPlausibleClip(c: unknown): c is Clip {
   return typeof (c as Clip).id === "string" && (k === "video" || k === "image" || k === "audio" || k === "text");
 }
 
+/**
+ * stockUrl é baixada automaticamente ao abrir o link (rehydrateMediaWithSources):
+ * URL forjada pra rede local/metadata viraria requisição da máquina de quem
+ * abriu. Só http/https público fica; o resto é descartado e a mídia vira
+ * placeholder honesto (o link continua abrindo). Hostname que resolve pra IP
+ * privado via DNS não dá pra pinar no navegador — resíduo conhecido, mitigado
+ * pelas proteções de rede privada do próprio navegador.
+ */
+function isPublicStockUrl(raw: string): boolean {
+  let u: URL;
+  try {
+    u = new URL(raw);
+  } catch {
+    return false;
+  }
+  if (u.protocol !== "http:" && u.protocol !== "https:") return false;
+  if (u.username || u.password) return false;
+  const h = u.hostname.toLowerCase().replace(/^\[|\]$/g, "");
+  if (h === "localhost" || h === "metadata" || h === "instance-data") return false;
+  if ([".localhost", ".local", ".internal", ".home.arpa"].some((suf) => h.endsWith(suf))) return false;
+  const v4 = h.match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/);
+  if (v4) {
+    const [a, b] = [Number(v4[1]), Number(v4[2])];
+    if (a === 0 || a === 10 || a === 127) return false;
+    if (a === 169 && b === 254) return false;
+    if (a === 172 && b >= 16 && b <= 31) return false;
+    if (a === 192 && b === 168) return false;
+    if (a === 100 && b >= 64 && b <= 127) return false;
+    if (a >= 224) return false;
+    return true;
+  }
+  if (h.includes(":")) {
+    // IPv6 literal: só global unicast passa (2000::/3), fora documentação
+    if (h.startsWith("2001:db8:") || h === "2001:db8::") return false;
+    const first = parseInt(h.split(":")[0] || "0", 16);
+    return (first & 0xe000) === 0x2000;
+  }
+  return true;
+}
+
+function sanitizeMedia(m: MediaMeta): MediaMeta {
+  if (typeof m.stockUrl === "string" && isPublicStockUrl(m.stockUrl)) return m;
+  const { stockUrl: _descartada, ...rest } = m;
+  return rest as MediaMeta;
+}
+
 function sanitizeClip(c: Clip): Clip {
   const start = Number.isFinite(c.start) && c.start > 0 ? c.start : 0;
   const duration = Number.isFinite(c.duration) && c.duration > 0 ? Math.min(c.duration, 3600) : 1;
@@ -181,11 +277,21 @@ export function validateSharePayload(raw: unknown): SharePayload {
   if (r.clips.length > MAX_CLIPS || r.tracks.length > MAX_TRACKS || r.media.length > MAX_MEDIA) {
     throw new Error("share/too-many");
   }
+  if (Array.isArray(r.folders) && r.folders.length > MAX_FOLDERS) {
+    throw new Error("share/too-many");
+  }
 
   const tracks = (r.tracks as Track[]).filter((tk) => tk && typeof tk.id === "string");
   const knownTracks = new Set(tracks.map((tk) => tk.id));
-  // clipe em faixa desconhecida é órfão — a timeline não saberia onde desenhar
-  const clips = (r.clips as Clip[]).filter(isPlausibleClip).map(sanitizeClip).filter((c) => knownTracks.has(c.trackId));
+  const media = (r.media as MediaMeta[]).filter((m) => typeof m?.id === "string").slice(0, MAX_MEDIA).map(sanitizeMedia);
+  const knownMedia = new Set(media.map((m) => m.id));
+  // clipe em faixa desconhecida é órfão — a timeline não saberia onde desenhar;
+  // clipe apontando pra mídia que não veio no link idem (C-04)
+  const clips = (r.clips as Clip[])
+    .filter(isPlausibleClip)
+    .map(sanitizeClip)
+    .filter((c) => knownTracks.has(c.trackId))
+    .filter((c) => c.kind === "text" || !c.mediaId || knownMedia.has(c.mediaId));
 
   return {
     v: 1,
@@ -206,7 +312,7 @@ export function validateSharePayload(raw: unknown): SharePayload {
     folders: Array.isArray(r.folders)
       ? (r.folders as MediaFolder[]).filter((f) => typeof f?.id === "string")
       : [],
-    media: (r.media as MediaMeta[]).filter((m) => typeof m?.id === "string").slice(0, MAX_MEDIA),
+    media,
   };
 }
 

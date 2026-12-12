@@ -9,7 +9,39 @@
 
 const REPO = "lucasgabrieldevgg/galaxycut";
 
-module.exports = async (req, res) => {
+/**
+ * M-12: o texto do feedback vai pra uma issue pública com o token do dono.
+ * Neutraliza markdown que menciona gente (@usuário), embute imagem/link
+ * clicável e HTML — o feedback continua legível, sem virar spam/injeção.
+ */
+function sanitizeFeedbackText(text) {
+  return String(text)
+    .replace(/</g, "‹")
+    .replace(/>/g, "›")
+    .replace(/@(?=[a-zA-Z0-9_-])/g, "@\u200b")
+    .replace(/!\[/g, "! [")
+    .replace(/\]\(/g, "] (")
+    .replace(/^\s{0,3}#{1,6}\s/gm, "");
+}
+
+/** M-12: rate limit simples por IP (janela de 10min, 5 feedbacks). */
+const rateBuckets = new Map();
+function checkRateLimit(ip, now = Date.now()) {
+  const WINDOW = 10 * 60 * 1000;
+  const MAX = 5;
+  const key = String(ip || "unknown");
+  const hits = (rateBuckets.get(key) || []).filter((ts) => now - ts < WINDOW);
+  if (hits.length >= MAX) {
+    rateBuckets.set(key, hits);
+    return false;
+  }
+  hits.push(now);
+  rateBuckets.set(key, hits);
+  if (rateBuckets.size > 10000) rateBuckets.clear(); // teto de memória
+  return true;
+}
+
+const handler = async (req, res) => {
   // CORS: o app de desktop (http://127.0.0.1) e o site chamam direto
   res.setHeader("Access-Control-Allow-Origin", "*");
   res.setHeader("Access-Control-Allow-Methods", "POST, OPTIONS");
@@ -45,6 +77,14 @@ module.exports = async (req, res) => {
       res.status(400).json({ ok: false, error: "too_long" });
       return;
     }
+    const ip =
+      String(req.headers?.["x-forwarded-for"] || "").split(",")[0].trim() ||
+      req.socket?.remoteAddress ||
+      "unknown";
+    if (!checkRateLimit(ip)) {
+      res.status(429).json({ ok: false, error: "rate_limited" });
+      return;
+    }
 
     const token = process.env.GITHUB_FEEDBACK_TOKEN;
     if (!token) {
@@ -60,8 +100,9 @@ module.exports = async (req, res) => {
       new Date().toISOString(),
     ].join(" · ");
 
-    const title = `[Feedback] ${text.slice(0, 60).replace(/\s+/g, " ")}${text.length > 60 ? "…" : ""}`;
-    const issueBody = `${text}\n\n---\n${meta}`;
+    const safeText = sanitizeFeedbackText(text);
+    const title = `[Feedback] ${safeText.slice(0, 60).replace(/\s+/g, " ")}${safeText.length > 60 ? "…" : ""}`;
+    const issueBody = `${safeText}\n\n---\n${meta}`;
 
     const r = await fetch(`https://api.github.com/repos/${REPO}/issues`, {
       method: "POST",
@@ -84,3 +125,7 @@ module.exports = async (req, res) => {
     res.status(400).json({ ok: false, error: "bad_request" });
   }
 };
+
+module.exports = handler;
+module.exports.sanitizeFeedbackText = sanitizeFeedbackText;
+module.exports.checkRateLimit = checkRateLimit;

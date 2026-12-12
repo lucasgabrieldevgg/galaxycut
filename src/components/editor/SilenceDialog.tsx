@@ -63,7 +63,10 @@ export function SilenceDialog({ open, onOpenChange }: { open: boolean; onOpenCha
     setSpans(null);
     try {
       const opts: SilenceOptions = { ...SENSITIVITY_PRESETS.find((p) => p.id === preset)!.opts, minDuration: minDur };
-      const raw = await detectSilence(blob, opts);
+      // C-02: se não decodificar, detectSilence lança e o catch abaixo
+      // avisa — nenhum trecho é sugerido pra apagar. A duração esperada
+      // vai junto pra captura de fallback saber quanto esperar.
+      const raw = await detectSilence(blob, opts, sourceMedia?.duration || undefined);
       if (!raw.length) {
         setSpans([]);
         toast.info(t("sd.noneToast"), { description: t("sd.noneToastDesc") });

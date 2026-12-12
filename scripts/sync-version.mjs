@@ -16,7 +16,17 @@ const out = {
   date: new Date().toISOString(),
 };
 
-await writeFile(join(root, "public/version.json"), JSON.stringify(out, null, 2) + "\n", "utf8");
+// B-09: só reescreve se versão/changelog mudaram — o campo date sozinho
+// sujava a árvore em todo build
+let previous = null;
+try {
+  previous = JSON.parse(await readFile(join(root, "public/version.json"), "utf8"));
+} catch {
+  /* primeira geração */
+}
+if (!previous || previous.version !== out.version || JSON.stringify(previous.changelog) !== JSON.stringify(out.changelog)) {
+  await writeFile(join(root, "public/version.json"), JSON.stringify(out, null, 2) + "\n", "utf8");
+}
 
 // sincroniza a versão do app de desktop (electron-builder)
 const desktopPkgPath = join(root, "desktop/package.json");

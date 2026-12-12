@@ -1,6 +1,7 @@
 // GalaxyCut — Inspetor de Efeitos Visuais Contínuos (Shake, Glitch, VHS, RGB, etc.)
 "use client";
 
+import { t as tr } from "@/lib/editor/i18n";
 import { useProject } from "@/lib/editor/store";
 import { Clip, ClipEffect, EFFECT_CATALOG, EffectMeta, uid } from "@/lib/editor/types";
 import { Slider } from "@/components/ui/slider";
@@ -50,7 +51,7 @@ export function EffectsInspector({ clip }: { clip: Clip }) {
   const clearAll = () => {
     updateClip(clip.id, { effects: undefined });
     engine.markDirty();
-    toast.success("Todos os efeitos foram removidos");
+    toast.success(tr("msg.effectsRemoved"));
   };
 
   const categories = [

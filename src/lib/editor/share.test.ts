@@ -151,3 +151,82 @@ describe("share v2 — sid/oid", () => {
     expect(out.lvl).toBe("edit");
   });
 });
+
+// ---- Fase 1: bomba de descompressão (A-08) ----
+// Payload malicioso PEQUENO e controlado: o link cabe em poucos KB, mas o
+// conteúdo expandido é ordens de magnitude maior. A rejeição tem que vir
+// DURANTE a descompressão (stream com teto), não depois de materializar tudo.
+describe("share — bomba de descompressão", () => {
+  async function linkComNota(note: string): Promise<string> {
+    const payload = samplePayload();
+    payload.clips = [{ ...payload.clips[0], note } as Clip];
+    return (await buildShareLink(payload)).split("#s=")[1];
+  }
+
+  it("rejeita razão de compressão absurda (bomba) com erro claro", async () => {
+    const frag = await linkComNota("a".repeat(200_000));
+    expect(frag.length).toBeLessThan(5_000); // link minúsculo…
+    await expect(parseShareLink(frag)).rejects.toThrow("share/bomb"); // …conteúdo gigante
+  }, 30_000); // B-10: descompressão sob carga não é flake
+
+  it("rejeita pelo teto de tamanho descomprimido, durante o stream", async () => {
+    // padrão pseudo-aleatório repetido: razão baixa (~12×), mas o total
+    // descomprimido passa do teto injetado pro teste
+    let seed = 42;
+    const rnd = () => ((seed = (seed * 1103515245 + 12345) % 2147483648), seed);
+    const bloco = Array.from({ length: 10_000 }, () => "abcdefghij"[rnd() % 10]).join("");
+    const frag = await linkComNota(bloco.repeat(12)); // ~120 KB descomprimidos
+    await expect(parseShareLink(frag, { maxDecompressedBytes: 50_000 })).rejects.toThrow("share/too-big");
+  }, 30_000);
+
+  it("rejeita descompressão que estoura o prazo", async () => {
+    const frag = await linkComNota("conteúdo normal");
+    await expect(parseShareLink(frag, { timeoutMs: 0 })).rejects.toThrow("share/timeout");
+  });
+
+  it("edição legítima repetitiva (300 clipes iguais) continua abrindo", async () => {
+    const payload = samplePayload("edit");
+    payload.clips = Array.from({ length: 300 }, (_, i) =>
+      makeClip({ kind: "text", trackId: "V1", start: i * 2, duration: 2 })
+    );
+    const link = await buildShareLink(payload);
+    const decoded = await parseShareLink(link.split("#s=")[1]);
+    expect(decoded.clips.length).toBe(300);
+  });
+
+  it("limita a quantidade de pastas (itens)", () => {
+    const p = samplePayload();
+    p.folders = Array.from({ length: 513 }, (_, i) => ({
+      id: `pasta-${i}`,
+      name: `Pasta ${i}`,
+      parentId: null,
+      createdAt: 0,
+    }));
+    expect(() => validateSharePayload(p)).toThrow("share/too-many");
+  });
+
+  it("stockUrl pra rede local/loopback/metadata é descartada (mídia vira placeholder)", () => {
+    for (const url of [
+      "http://169.254.169.254/latest/meta-data/",
+      "http://192.168.1.10/video.mp4",
+      "http://127.0.0.1:8080/video.mp4",
+      "http://localhost/video.mp4",
+      "http://servidor.internal/video.mp4",
+      "file:///etc/passwd",
+      "https://usuario:senha@exemplo.com/video.mp4",
+    ]) {
+      const p = samplePayload();
+      p.media = [{ id: "m1", name: "x", kind: "video", duration: 5, width: 0, height: 0, stockUrl: url }];
+      const out = validateSharePayload(p);
+      expect(out.media[0].stockUrl, url).toBeUndefined();
+    }
+  });
+
+  it("stockUrl pública https continua valendo (stock de verdade não quebra)", () => {
+    const p = samplePayload();
+    p.media = [
+      { id: "m1", name: "x", kind: "video", duration: 5, width: 0, height: 0, stockUrl: "https://videos.pexels.com/video.mp4" },
+    ];
+    expect(validateSharePayload(p).media[0].stockUrl).toBe("https://videos.pexels.com/video.mp4");
+  });
+});

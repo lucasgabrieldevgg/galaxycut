@@ -1,6 +1,7 @@
 // GalaxyCut — diálogo de legendas automáticas com personalização completa estilo CapCut (v7.8)
 "use client";
 
+import { t as tr } from "@/lib/editor/i18n";
 import { useMemo, useState } from "react";
 import {
   Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
@@ -14,7 +15,7 @@ import {
 } from "@/components/ui/select";
 import { useProject } from "@/lib/editor/store";
 import { useSettings } from "@/lib/editor/settings";
-import { transcribeTimeline, SubSegment, useSubtitleJob, WhisperProgress, cancelTranscription, WhisperModelId } from "@/lib/editor/subtitles";
+import { transcribeTimeline, SubSegment, useSubtitleJob, WhisperProgress, cancelTranscription, WhisperModelId, audibleClipsForTranscription } from "@/lib/editor/subtitles";
 import { CAPTION_PRESETS, CaptionPreset, makeClip, defaultTextProps, TextProps, FONTS } from "@/lib/editor/types";
 import { useT } from "@/lib/editor/i18n";
 import { PresetPreview } from "./PresetPreview";
@@ -103,14 +104,15 @@ export function SubtitleDialog() {
     return clips.find((c) => c.id === selectedId && (c.kind === "video" || c.kind === "audio") && c.mediaId);
   }, [clips, selectedId]);
 
+  const tracks = useProject((s) => s.tracks);
   const targetClips = useMemo(() => {
+    // A-05: transcreve o que se ouve (só-áudio entra, mutado/volume 0/
+    // faixa mutada sai, música/efeitos fora quando há voz)
     if (scope === "selected" && selectedClip) {
-      return [selectedClip];
+      return audibleClipsForTranscription(clips, tracks, selectedClip.id);
     }
-    return clips
-      .filter((c) => (c.kind === "video" || c.kind === "audio") && !c.videoHidden && !c.muted && c.mediaId)
-      .sort((a, b) => a.start - b.start);
-  }, [clips, scope, selectedClip]);
+    return audibleClipsForTranscription(clips, tracks);
+  }, [clips, tracks, scope, selectedClip]);
 
   const totalDuration = useMemo(() => {
     if (!targetClips.length) return 0;
@@ -123,8 +125,13 @@ export function SubtitleDialog() {
     id === "tiny" ? t("sub.modelFastHint") : id === "base" ? t("sub.modelBalancedHint") : id === "medium" ? t("sub.modelMaxHint") : t("sub.modelAccurateHint");
 
   async function generate() {
+    // M-09: modelo pesado em PC fraco pede confirmação (RAM)
+    const deviceMemory = (navigator as unknown as { deviceMemory?: number }).deviceMemory;
+    if ((model === "medium" || model === "small") && deviceMemory && deviceMemory <= 4) {
+      if (!window.confirm(t("sub.heavyModelWarn"))) return;
+    }
     if (targetClips.length === 0) {
-      toast.error("Nenhum clipe com som encontrado na timeline.");
+      toast.error(tr("msg.noSoundClip"));
       return;
     }
     job.start();
@@ -183,8 +190,8 @@ export function SubtitleDialog() {
         },
       })
     );
-    st.pushHistory();
-    useProject.setState({ clips: [...st.clips, ...newClips] });
+    // A-05: regerar SUBSTITUI as legendas antigas do trecho (não duplica)
+    st.replaceCaptionClips(newClips);
   }
 
   const pct = Math.round(job.pct * 100);

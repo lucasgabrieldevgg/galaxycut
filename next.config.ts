@@ -11,6 +11,14 @@ const nextConfig: NextConfig = {
   images: { unoptimized: true },
   env: { NEXT_PUBLIC_BASE_PATH: basePath },
   reactStrictMode: false,
+  turbopack: {
+    // Piper/Emscripten referencia fs/path no ramo Node (morto no browser);
+    // sem o alias o Turbopack recusa o bundle do cliente.
+    resolveAlias: {
+      fs: { browser: "./src/lib/empty-module.js" },
+      path: { browser: "./src/lib/empty-module.js" },
+    },
+  },
 };
 
 export default nextConfig;

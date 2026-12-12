@@ -16,8 +16,10 @@ import {
   Track,
   Transition,
   clipEnd,
+  cloneClip,
   defaultTextProps,
   makeClip,
+  sliceClip,
   uid,
 } from "./types";
 import { registry } from "./media";
@@ -25,6 +27,8 @@ import { engine } from "./playback";
 import { spansToTimeline, SilenceSpan } from "./silence";
 import { decodeAudioOf, encodeWav, peaksFromBuffer } from "./wav";
 import * as projects from "./projects";
+import { validateProjectSnapshot } from "./projectValidation";
+import { useSaveStatus } from "./saveStatus";
 import { useSettings } from "./settings";
 import { t } from "./i18n";
 
@@ -50,12 +54,14 @@ interface ProjectState extends Snapshot {
   // projeto
   setProject: (patch: Partial<ProjectMeta>) => void;
   clearProject: () => void;
-  loadSnapshot: (s: { project: ProjectMeta; tracks: Track[]; clips: Clip[]; media: MediaMeta[]; folders?: MediaFolder[]; past?: Snapshot[]; future?: Snapshot[] }) => void;
+  /** A-12: valida antes de entrar; inválido devolve false e o projeto
+   *  atual fica intacto (nunca corrompe pra depois crashar no render). */
+  loadSnapshot: (s: { project: ProjectMeta; tracks: Track[]; clips: Clip[]; media: MediaMeta[]; folders?: MediaFolder[]; past?: Snapshot[]; future?: Snapshot[] }) => boolean;
   // pastas de mídia
   currentFolderId: string | null;
   setCurrentFolderId: (id: string | null) => void;
   getOrCreateCategoryFolder: (categoryName: string) => MediaFolder;
-  createFolder: (name: string, parentId?: string | null) => MediaFolder;
+  createFolder: (name: string, parentId?: string | null, opts?: { history?: boolean }) => MediaFolder;
   renameFolder: (id: string, name: string) => void;
   deleteFolder: (id: string) => void;
   moveMediaToFolder: (mediaIds: string[], folderId: string | null) => void;
@@ -82,6 +88,12 @@ interface ProjectState extends Snapshot {
   addTextClip: (at?: number | Partial<TextProps> | string, preset?: Partial<TextProps>) => Clip | void;
   /** importa legendas (.srt/.vtt) ou texto simples como clipes de legenda na faixa de texto */
   addCueClips: (cues: { start: number; end: number; text: string }[]) => number;
+  /** A-05: regerar legendas SUBSTITUI as antigas no trecho coberto
+   *  (texto manual e legenda fora do trecho ficam) */
+  replaceCaptionClips: (newClips: Clip[]) => void;
+  /** M-14: aplica as partes do TrimDialog de uma vez (1 undo); partes
+   *  extra entram logo depois da âncora empurrando os seguintes da faixa */
+  applyTrimParts: (mediaId: string, parts: { inPoint: number; outPoint: number }[], anchorClipId?: string | null) => number;
   updateClip: (id: string, patch: Partial<Clip>, opts?: { history?: boolean }) => void;
   updateClips: (ids: string[], patch: Partial<Clip>, opts?: { history?: boolean }) => void;
   moveClipLive: (id: string, start: number, trackId: string) => void;
@@ -121,7 +133,7 @@ interface ProjectState extends Snapshot {
   closeAllGaps: () => number;
   setTransition: (clipId: string, trans: Transition | undefined) => void;
   // keyframes & animações & efeitos
-  addOrUpdateKeyframe: (clipId: string, time: number, props?: Partial<Keyframe>) => Keyframe;
+  addOrUpdateKeyframe: (clipId: string, time: number, props?: Partial<Keyframe>) => Keyframe | null;
   deleteKeyframe: (clipId: string, keyframeId: string) => void;
   setClipAnimation: (clipId: string, anim: ClipAnimation | undefined) => void;
   addClipEffect: (clipId: string, effect: ClipEffect) => void;
@@ -137,8 +149,100 @@ interface ProjectState extends Snapshot {
   removeTrack: (id: string) => void;
 }
 
+function snapshotJson(s: Snapshot): string {
+  return JSON.stringify({ project: s.project, tracks: s.tracks, clips: s.clips, media: s.media, folders: s.folders ?? [] });
+}
+
 function snap(s: ProjectState): Snapshot {
-  return JSON.parse(JSON.stringify({ project: s.project, tracks: s.tracks, clips: s.clips, media: s.media, folders: s.folders })) as Snapshot;
+  // P-01 histórico enxuto: peaks (900 números/mídia) e thumbnail (dataURL)
+  // ficam fora dos snapshots — 60 cópias deles estouravam a memória do PC
+  // fraco. Ao restaurar, undo/redo reanexa peaks/thumbnail da mídia atual
+  // quando ela existe; waveform sem peaks é regenerável, projeto não.
+  const media = s.media.map((m) => {
+    if (!m.peaks && !m.thumbnail) return m;
+    const { peaks: _peaks, thumbnail: _thumb, ...rest } = m;
+    return rest;
+  });
+  return JSON.parse(JSON.stringify({ project: s.project, tracks: s.tracks, clips: s.clips, media, folders: s.folders })) as Snapshot;
+}
+
+/**
+ * A-07: histórico ADIADO. pushHistory() só anota o estado atual; ele vira
+ * entrada de undo (e mata o refazer) quando algo MUDA de verdade. Clique
+ * simples (pointerdown sem arrastar, foco em slider) não polui o histórico
+ * nem destrói o Ctrl+Shift+Z. O push mais antigo pendente vence — é o
+ * estado de antes da edição inteira.
+ */
+let pendingHistory: { snapshot: Snapshot; json: string } | null = null;
+/** M-04: mídia importada fora do histórico não some num undo alheio */
+const mediaAddedOutsideHistory = new Set<string>();
+let lastNameEditAt = 0;
+
+/**
+ * C-04 — reconcilia os arquivos com o histórico depois de undo/redo/
+ * remover/limpar/carregar:
+ * - mídia presente no projeto: arquivo é normal (não retido);
+ * - mídia só num snapshot de desfazer/refazer: arquivo fica RETIDO
+ *   (memória + IndexedDB) pra restauração trazer o clipe COM o arquivo;
+ * - arquivo retido que nenhum snapshot referencia mais: liberado de
+ *   verdade — a menos que outra edição da biblioteca use o mesmo arquivo
+ *   (duplicar compartilha ids; apagar aqui não pode quebrar a cópia).
+ */
+function reconcileRegistry(s: ProjectState) {
+  const current = new Set(s.media.map((m) => m.id));
+  const referenced = new Set(current);
+  for (const h of [...s.past, ...s.future]) for (const m of h.media ?? []) referenced.add(m.id);
+  for (const id of current) registry.unretain(id);
+  for (const id of referenced) if (!current.has(id)) registry.retain(id);
+  const purge = registry.retainedIds().filter((id) => !referenced.has(id));
+  if (!purge.length) return;
+  const usedElsewhere = new Set<string>();
+  try {
+    for (const card of projects.listProjects()) {
+      if (card.id === activeProjectId) continue;
+      for (const m of projects.loadProject(card.id)?.media ?? []) usedElsewhere.add(m.id);
+    }
+  } catch {
+    /* sem biblioteca legível: libera só o que ninguém referencia aqui */
+  }
+  for (const id of purge) {
+    if (usedElsewhere.has(id)) registry.unretain(id); // outra edição usa: mantém o arquivo
+    else registry.drop(id);
+  }
+}
+
+/**
+ * C-04 (outro lado): mídia restaurada cujo arquivo sumiu de verdade é
+ * marcada `missing` — a UI explica e oferece reimportar, em vez de clipe
+ * "presente" que não toca nem exporta. Se o arquivo ainda estiver no
+ * IndexedDB, revincula sozinho e desmarca.
+ */
+function withHonestMissing(media: MediaMeta[]): MediaMeta[] {
+  return media.map((m) => {
+    if (registry.hasBlob(m.id)) return m.missing ? { ...m, missing: false } : m;
+    void registry.ensureBlob(m.id).then((blob) => {
+      if (blob) useProject.getState().updateMedia(m.id, { missing: false });
+    });
+    return m.missing ? m : { ...m, missing: true };
+  });
+}
+
+/**
+ * M-04/P-01: mídia de um snapshot restaurado ganha de volta peaks/thumbnail
+ * da mídia atual (o snapshot enxuto não os guarda) e mídia importada fora
+ * do histórico sobrevive ao undo/redo de outra ação.
+ */
+function restoreMedia(snapshotMedia: MediaMeta[], currentMedia: MediaMeta[]): MediaMeta[] {
+  const currentById = new Map(currentMedia.map((m) => [m.id, m]));
+  const restored = snapshotMedia.map((m) => {
+    const cur = currentById.get(m.id);
+    return cur ? { ...m, peaks: m.peaks ?? cur.peaks, thumbnail: m.thumbnail ?? cur.thumbnail } : m;
+  });
+  const inSnapshot = new Set(snapshotMedia.map((m) => m.id));
+  for (const m of currentMedia) {
+    if (!inSnapshot.has(m.id) && mediaAddedOutsideHistory.has(m.id)) restored.push(m);
+  }
+  return withHonestMissing(restored);
 }
 
 /** clipboard de clipe (copiar/colar) */
@@ -168,6 +272,21 @@ export function findFreeSlot(clips: Clip[], trackId: string, want: number, dur: 
   return { start: cursor, moved: true };
 }
 
+/** A-06: faixa padrão por tipo — áudio na de VOZ (A1, a última de áudio
+ *  na lista), vídeo na base (V1) se existir, senão a de vídeo mais baixa.
+ *  Nunca devolve id órfão de faixa removida/renomeada. */
+export function defaultTrackId(tracks: Track[], kind: "audio" | "video" | "text"): string | null {
+  if (kind === "audio") {
+    const audios = tracks.filter((t) => t.kind === "audio");
+    return (audios.find((t) => t.id === "A1") ?? audios[audios.length - 1])?.id ?? null;
+  }
+  if (kind === "video") {
+    const videos = tracks.filter((t) => t.kind === "video");
+    return (videos.find((t) => t.id === "V1") ?? videos[videos.length - 1])?.id ?? null;
+  }
+  return tracks.find((t) => t.kind === "text")?.id ?? null;
+}
+
 /** modos do detector de silêncio */
 export type SilenceMode = "both" | "audio" | "scene" | "delaudio";
 
@@ -176,34 +295,39 @@ export type SilenceMode = "both" | "audio" | "scene" | "delaudio";
  *  As peças que SOBREVIVEM como “trecho sem som” ganham silenceMark — assim
  *  a seleção pós-detecção marca SÓ o silêncio (o dono apaga com Delete). */
 function buildSilencePieces(clip: Clip, ranges: { a: number; b: number }[], mode: "both" | "audio" | "scene"): Clip[] {
-  const speed = clip.speed || 1;
   const end = clipEnd(clip);
-  const makePiece = (ps: number, pe: number): Clip => ({
-    ...clip,
-    id: uid(),
-    start: ps,
-    duration: pe - ps,
-    inPoint: clip.inPoint + (ps - clip.start) * speed,
-    outPoint: clip.inPoint + (pe - clip.start) * speed,
-    transitionIn: Math.abs(ps - clip.start) < 0.001 ? clip.transitionIn : undefined,
-  });
-  const sorted = [...ranges].sort((r1, r2) => r1.a - r2.a);
-  const pieces: Clip[] = [];
-  let cursor = clip.start;
-  for (const r of sorted) {
+  // A-03: ranges sobrepostos/encostados fundem antes de fatiar — sem
+  // peças sobrepostas mutadas ao mesmo tempo
+  const merged: { a: number; b: number }[] = [];
+  for (const r of [...ranges].sort((x, y) => x.a - y.a)) {
     const a = Math.max(clip.start, r.a);
     const b = Math.min(end, r.b);
-    if (b - a < 0.02) continue;
-    if (a - cursor > 0.02) pieces.push(makePiece(cursor, a));
-    if (mode === "audio") {
-      pieces.push({ ...makePiece(a, b), muted: true, silenceMark: true }); // vídeo continua, som cortado
-    } else if (mode === "scene") {
-      pieces.push({ ...makePiece(a, b), videoHidden: true, silenceMark: true }); // tela preta, som continua
-    }
-    // mode === "both" → o trecho some inteiro (e NADA se move pra preencher)
-    cursor = b;
+    if (b - a < 0.001) continue;
+    const last = merged[merged.length - 1];
+    if (last && a <= last.b + 0.001) last.b = Math.max(last.b, b);
+    else merged.push({ a, b });
   }
-  if (end - cursor > 0.02) pieces.push(makePiece(cursor, end));
+  const pieces: Clip[] = [];
+  let cursor = clip.start;
+  const pushPiece = (ps: number, pe: number, mark: boolean) => {
+    // A-03: sliceClip reparte keyframes/fades/transição/animação/efeitos
+    const piece = sliceClip(clip, ps - clip.start, pe - clip.start, { id: uid() });
+    if (mark) {
+      piece.silenceMark = true;
+      if (mode === "audio") piece.muted = true;
+      if (mode === "scene") piece.videoHidden = true;
+    } else {
+      piece.silenceMark = undefined;
+    }
+    pieces.push(piece);
+  };
+  for (const r of merged) {
+    // A-03: fala curtinha entre silêncios sobrevive (limiar de 1ms, não 20ms)
+    if (r.a - cursor > 0.001) pushPiece(cursor, r.a, false);
+    if (mode !== "both") pushPiece(r.a, r.b, true);
+    cursor = Math.max(cursor, r.b);
+  }
+  if (end - cursor > 0.001) pushPiece(cursor, end, false);
   return pieces;
 }
 
@@ -228,30 +352,51 @@ export const useProject = create<ProjectState>((set, get) => ({
   future: [],
 
   pushHistory: () => {
+    if (pendingHistory) return; // já há um "antes" anotado pra esta edição
     const s = get();
-    set({ past: [...s.past.slice(-59), snap(s)], future: [] });
+    pendingHistory = { snapshot: snap(s), json: snapshotJson(s) };
   },
   undo: () => {
+    pendingHistory = null;
     const s = get();
     if (!s.past.length) return;
     const prev = s.past[s.past.length - 1];
-    set({ past: s.past.slice(0, -1), future: [snap(s), ...s.future].slice(0, 60), ...prev });
+    set({
+      past: s.past.slice(0, -1),
+      future: [snap(s), ...s.future].slice(0, 60),
+      ...prev,
+      media: restoreMedia(prev.media ?? [], s.media),
+    });
+    reconcileRegistry(get());
   },
   redo: () => {
+    pendingHistory = null;
     const s = get();
     if (!s.future.length) return;
     const nxt = s.future[0];
-    set({ future: s.future.slice(1), past: [...s.past, snap(s)], ...nxt });
+    set({
+      future: s.future.slice(1),
+      past: [...s.past.slice(-59), snap(s)],
+      ...nxt,
+      media: restoreMedia(nxt.media ?? [], s.media),
+    });
+    reconcileRegistry(get());
   },
 
   setProject: (patch) => {
-    get().pushHistory();
+    // M-04: renomear digitando é UM undo — edições de nome em sequência
+    // rápida coalescem (o "antes" é o nome de antes de começar a digitar)
+    const nameOnly = Object.keys(patch).every((k) => k === "name");
+    const now = Date.now();
+    if (!(nameOnly && now - lastNameEditAt < 2000)) get().pushHistory();
+    if (nameOnly) lastNameEditAt = now;
     set((s) => ({ project: { ...s.project, ...patch } }));
   },
   clearProject: () => {
     get().pushHistory();
+    const { width, height, fps } = get().project; // B-01: mantém o formato atual
     set({
-      project: { name: "Nova edição", width: 1080, height: 1920, fps: 30 },
+      project: { name: "Nova edição", width, height, fps },
       tracks: [
         { id: "T-texto", kind: "text", name: "Texto / Legendas", muted: false, hidden: false },
         { id: "V3", kind: "video", name: "Vídeo 3 (Sobreposição / Imagens)", muted: false, hidden: false },
@@ -268,6 +413,7 @@ export const useProject = create<ProjectState>((set, get) => ({
       selectedId: null,
       selectedIds: [],
     });
+    reconcileRegistry(get()); // C-04: limpar é desfazível, arquivo fica retido
   },
   loadSnapshot: (s: {
     project: ProjectMeta;
@@ -278,18 +424,30 @@ export const useProject = create<ProjectState>((set, get) => ({
     /** histórico salvo em disco (desktop): restaura o Ctrl+Z depois de fechar o app */
     past?: Snapshot[];
     future?: Snapshot[];
-  }) => set({
-    project: s.project,
-    tracks: s.tracks,
-    clips: s.clips,
-    media: s.media,
-    folders: s.folders ?? [],
-    mediaClipboard: null,
-    selectedId: null,
-    selectedIds: [],
-    past: (s.past ?? []).slice(-30),
-    future: (s.future ?? []).slice(0, 30),
-  }),
+  }) => {
+    // A-12: valida ANTES de tocar no estado — inválido não corrompe o atual
+    const valid = validateProjectSnapshot(s);
+    if (!valid.ok) return false;
+    pendingHistory = null;
+    mediaAddedOutsideHistory.clear();
+    // histórico quebrado não derruba o projeto bom: entradas inválidas caem
+    const validHistory = (list?: Snapshot[]) =>
+      (list ?? []).filter((h) => validateProjectSnapshot(h).ok);
+    set({
+      project: valid.snapshot.project,
+      tracks: valid.snapshot.tracks,
+      clips: valid.snapshot.clips,
+      media: withHonestMissing(valid.snapshot.media),
+      folders: valid.snapshot.folders,
+      mediaClipboard: null,
+      selectedId: null,
+      selectedIds: [],
+      past: validHistory(s.past).slice(-30),
+      future: validHistory(s.future).slice(0, 30),
+    });
+    reconcileRegistry(get());
+    return true;
+  },
 
   currentFolderId: null,
   setCurrentFolderId: (id) => set({ currentFolderId: id }),
@@ -302,7 +460,7 @@ export const useProject = create<ProjectState>((set, get) => ({
     return s.createFolder(clean, null);
   },
 
-  createFolder: (name: string, parentId = null) => {
+  createFolder: (name: string, parentId = null, opts) => {
     const cleanName = name.trim() || "Nova pasta";
     const folder: MediaFolder = {
       id: uid(),
@@ -310,7 +468,7 @@ export const useProject = create<ProjectState>((set, get) => ({
       parentId: parentId ?? null,
       createdAt: Date.now(),
     };
-    get().pushHistory();
+    if (opts?.history !== false) get().pushHistory();
     set((s) => ({ folders: [...s.folders, folder] }));
     return folder;
   },
@@ -384,17 +542,24 @@ export const useProject = create<ProjectState>((set, get) => ({
 
   clearMediaClipboard: () => set({ mediaClipboard: null }),
 
-  addMedia: (meta) => set((s) => ({ media: [...s.media, meta] })),
+  addMedia: (meta) => {
+    mediaAddedOutsideHistory.add(meta.id); // M-04
+    set((s) => ({ media: [...s.media, meta] }));
+  },
   updateMedia: (id, patch) => set((s) => ({ media: s.media.map((m) => (m.id === id ? { ...m, ...patch } : m)) })),
   relinkMedia: (id) =>
     set((s) => ({ media: s.media.map((m) => (m.id === id ? { ...m, missing: false } : m)) })),
   removeMedia: (id) => {
+    mediaAddedOutsideHistory.delete(id);
     get().pushHistory();
-    registry.drop(id); // libera o blob e a URL da memória
+    // C-04: NÃO apaga o arquivo — ele fica retido enquanto o Ctrl+Z puder
+    // restaurar a mídia (reconcileRegistry libera quando o histórico morre).
+    registry.retain(id);
     set((s) => ({
       media: s.media.filter((m) => m.id !== id),
       clips: s.clips.filter((c) => c.mediaId !== id),
     }));
+    reconcileRegistry(get());
   },
 
   addClip: (c) => {
@@ -405,10 +570,8 @@ export const useProject = create<ProjectState>((set, get) => ({
     const meta = get().media.find((m) => m.id === mediaId);
     if (!meta || meta.missing) return null;
     const s = get();
-    const trackId =
-      meta.kind === "audio"
-        ? (s.tracks.find((t) => t.kind === "audio")?.id ?? "A1")
-        : "V1";
+    const trackId = defaultTrackId(s.tracks, meta.kind === "audio" ? "audio" : "video");
+    if (!trackId) return null;
     const trackClips = s.clips.filter((c) => c.trackId === trackId);
     const start = trackClips.reduce((acc, c) => Math.max(acc, clipEnd(c)), 0);
     // corte no painel de mídia: range in/out marcado na prévia (tempo do ARQUIVO)
@@ -465,7 +628,7 @@ export const useProject = create<ProjectState>((set, get) => ({
     const ms = moved.start;
     const me = clipEnd(moved);
     const others = st.clips
-      .filter((c) => c.trackId === moved.trackId && c.id !== clipId)
+      .filter((c) => c.trackId === moved.trackId && c.id !== clipId && clipEnd(c) > ms + 0.001)
       .sort((a, b) => a.start - b.start);
     const starts = new Map<string, number>(others.map((o) => [o.id, o.start]));
     const durs = new Map<string, number>(others.map((o) => [o.id, o.duration]));
@@ -527,6 +690,8 @@ export const useProject = create<ProjectState>((set, get) => ({
       content: customProps.content || t("ed.textDefault"),
     };
 
+    // B-05: não empilha texto no mesmo ponto — acha o espaço livre perto
+    pos = findFreeSlot(s.clips, track.id, pos, 3).start;
     const clip = makeClip({
       kind: "text",
       trackId: track.id,
@@ -561,8 +726,11 @@ export const useProject = create<ProjectState>((set, get) => ({
     const pos = useSettings.getState().captionPos ?? { x: 0, y: 0.62 };
     const preset = CAPTION_PRESETS.find((p) => p.id === useSettings.getState().captionPreset) ?? CAPTION_PRESETS[0];
     const base = defaultTextProps();
-    const newClips = cues.map((cue) => {
-      const dur = Math.max(0.4, cue.end - cue.start);
+    const sortedCues = [...cues].sort((a, b) => a.start - b.start);
+    const newClips = sortedCues.map((cue, i) => {
+      // B-05: cue curtinha não invade o vizinho (teto = início do próximo)
+      const nextStart = sortedCues[i + 1]?.start ?? Infinity;
+      const dur = Math.max(0.1, Math.min(Math.max(0.4, cue.end - cue.start), nextStart - cue.start));
       return makeClip({
         kind: "text",
         trackId: track!.id,
@@ -587,6 +755,84 @@ export const useProject = create<ProjectState>((set, get) => ({
     set((st) => ({ clips: [...st.clips, ...newClips] }));
     engine.markDirty();
     return newClips.length;
+  },
+  replaceCaptionClips: (newClips) => {
+    if (!newClips.length) return;
+    const from = Math.min(...newClips.map((c) => c.start));
+    const to = Math.max(...newClips.map((c) => clipEnd(c)));
+    get().pushHistory();
+    set((st) => ({
+      clips: [
+        ...st.clips.filter(
+          (c) => !(c.isCaption && c.start < to - 0.001 && clipEnd(c) > from + 0.001)
+        ),
+        ...newClips,
+      ],
+    }));
+    engine.markDirty();
+  },
+  applyTrimParts: (mediaId, parts, anchorClipId) => {
+    const meta = get().media.find((m) => m.id === mediaId);
+    if (!meta || !parts.length) return 0;
+    const s = get();
+    const anchor = anchorClipId ? s.clips.find((c) => c.id === anchorClipId && c.mediaId === mediaId) : undefined;
+    get().pushHistory();
+    if (!anchor) {
+      const trackId = defaultTrackId(s.tracks, meta.kind === "audio" ? "audio" : "video");
+      if (!trackId) return 0;
+      let cursor = s.clips.filter((c) => c.trackId === trackId).reduce((acc, c) => Math.max(acc, clipEnd(c)), 0);
+      const added = parts.map((p) => {
+        const duration = Math.max(0.1, p.outPoint - p.inPoint);
+        const clip = makeClip({ kind: meta.kind, mediaId, trackId, start: cursor, duration, inPoint: p.inPoint, outPoint: p.outPoint });
+        cursor += duration;
+        return clip;
+      });
+      set((st) => ({ clips: [...st.clips, ...added], selectedId: added[0]?.id ?? st.selectedId, selectedIds: added[0] ? [added[0].id] : st.selectedIds }));
+      return added.length;
+    }
+    const sp = anchor.speed || 1;
+    const firstDur = Math.max(0.1, (parts[0].outPoint - parts[0].inPoint) / sp);
+    const extras = parts.slice(1).map((p) => ({
+      part: p,
+      duration: Math.max(0.1, (p.outPoint - p.inPoint) / sp),
+    }));
+    const extraTotal = extras.reduce((acc, e) => acc + e.duration, 0);
+    const insertAt = anchor.start + firstDur;
+    const shift = insertAt + extraTotal - clipEnd(anchor);
+    let cursor = insertAt;
+    const added = extras.map(({ part, duration }) => {
+      const clip = makeClip({
+        ...cloneClip(anchor),
+        id: uid(),
+        start: cursor,
+        duration,
+        inPoint: part.inPoint,
+        outPoint: part.outPoint,
+        transitionIn: undefined,
+        silenceMark: undefined,
+      });
+      cursor += duration;
+      return clip;
+    });
+    set((st) => ({
+      clips: [
+        ...st.clips.map((c) => {
+          if (c.id === anchor.id) {
+            return { ...c, inPoint: parts[0].inPoint, outPoint: parts[0].outPoint, duration: firstDur };
+          }
+          // seguintes da faixa andam junto (sem sobreposição com as partes)
+          if (c.trackId === anchor.trackId && c.start >= clipEnd(anchor) - 0.001 && shift !== 0) {
+            return { ...c, start: Math.max(0, c.start + shift) };
+          }
+          return c;
+        }),
+        ...added,
+      ],
+      selectedId: anchor.id,
+      selectedIds: [anchor.id],
+    }));
+    engine.markDirty();
+    return parts.length;
   },
   updateClip: (id, patch, opts) => {
     if (opts?.history !== false) get().pushHistory();
@@ -621,16 +867,17 @@ export const useProject = create<ProjectState>((set, get) => ({
       const clips = s.clips.filter((c) => c.id !== id);
       // "Apagar e fechar espaço": os clipes da frente andam pra trás até encostar
       if (ripple && clip) {
-        const dur = clip.duration;
-        const trackId = clip.trackId;
-        const others = clips.filter((c) => c.trackId === trackId).sort((a, b) => a.start - b.start);
-        let cursor = 0; // fim do último clipe já ajeitado
-        for (const o of others) {
-          if (o.start >= clip.start) {
-            const target = Math.max(cursor, o.start - dur);
-            if (Math.abs(target - o.start) > 0.001) o.start = target;
+        // B-04: "fechar espaço" de verdade — o próximo encosta onde o
+        // apagado começava e os seguintes mantêm o espaçamento relativo
+        const following = clips
+          .filter((c) => c.trackId === clip.trackId && c.start >= clip.start)
+          .sort((a, b) => a.start - b.start);
+        if (following.length) {
+          const shift = following[0].start - clip.start;
+          if (shift > 0.001) {
+            const ids = new Set(following.map((c) => c.id));
+            for (const o of clips) if (ids.has(o.id)) o.start = Math.max(0, o.start - shift);
           }
-          cursor = Math.max(cursor, clipEnd(o));
         }
       }
       const keepSel = s.selectedIds.filter((x) => x !== id);
@@ -668,18 +915,19 @@ export const useProject = create<ProjectState>((set, get) => ({
     const s = get();
     const onTrack = s.clips.filter((c) => c.trackId === trackId).sort((a, b) => a.start - b.start);
     if (onTrack.length < 2) return;
-    // nada a fazer se a faixa já tá emendada
-    let cur = 0;
+    // B-04: o 1º clipe fica onde está (buraco inicial pode ser intencional);
+    // fecha só os espaços ENTRE clipes
+    let cur = onTrack[0].start + onTrack[0].duration;
     let needs = false;
-    for (const c of onTrack) {
+    for (const c of onTrack.slice(1)) {
       if (c.start > cur + 0.01) needs = true;
       cur = Math.max(cur, c.start + c.duration);
     }
     if (!needs) return;
     get().pushHistory();
     set((st) => {
-      // dominó: cada clipe encosta no fim do anterior
-      let pos = 0;
+      // dominó a partir da posição do 1º clipe
+      let pos = onTrack[0].start;
       const fixed = new Map<string, number>();
       for (const c of onTrack) {
         fixed.set(c.id, pos);
@@ -692,7 +940,8 @@ export const useProject = create<ProjectState>((set, get) => ({
     const s = get();
     const clip = s.clips.find((c) => c.id === id);
     if (!clip || clip.kind !== "video" || !clip.mediaId) return null;
-    const audioTrack = s.tracks.find((t) => t.kind === "audio");
+    const audioTrackId = defaultTrackId(s.tracks, "audio");
+    const audioTrack = s.tracks.find((t) => t.id === audioTrackId);
     if (!audioTrack) return null;
     // solta na faixa de áudio no primeiro espaço livre que caiba (a partir do início da faixa)
     const onTrack = s.clips.filter((c) => c.trackId === audioTrack.id);
@@ -703,41 +952,55 @@ export const useProject = create<ProjectState>((set, get) => ({
       if (o.start >= place + clip.duration) break;
       place = clipEnd(o);
     }
-    // ---- v5: destaca o áudio como ARQUIVO WAV próprio (mídia de áudio de verdade) ----
-    let mediaId = clip.mediaId; // fallback: aponta pro vídeo (comportamento antigo)
-    let newMeta: MediaMeta | null = null;
+    // ---- destaca o áudio como ARQUIVO WAV próprio (mídia de áudio de verdade) ----
+    // C-02: se o som não decodificar (ou o arquivo não estiver aqui), NÃO
+    // cria clipe nenhum e NÃO muta o original — retorna null e a UI avisa
+    // "não deu pra extrair". Antes o fallback apontava o clipe de áudio pro
+    // próprio vídeo (ou gerava WAV mudo, via silêncio inventado) e ainda
+    // mutava o original dizendo que extraiu.
     const blob = registry.getBlob(clip.mediaId);
-    if (blob) {
-      try {
-        const buf = await decodeAudioOf(blob);
-        const wav = encodeWav(buf);
-        const nid = uid();
-        registry.put(nid, wav); // salva no IndexedDB — sobrevive ao F5
-        const base = (useProject.getState().media.find((m) => m.id === clip.mediaId)?.name ?? "vídeo").replace(/\.[^.]+$/, "");
-        newMeta = {
-          id: nid,
-          name: `${base} — áudio`,
-          kind: "audio",
-          duration: buf.duration,
-          width: 0,
-          height: 0,
-          peaks: peaksFromBuffer(buf, 900),
-          source: "local",
-        };
-        mediaId = nid;
-      } catch {
-        // navegador não decodificou (formato exótico?) — usa o caminho antigo
-      }
+    if (!blob) return null;
+    let newMeta: MediaMeta;
+    let mediaId: string;
+    try {
+      const srcMeta = useProject.getState().media.find((m) => m.id === clip.mediaId);
+      const buf = await decodeAudioOf(blob, srcMeta?.duration || undefined);
+      const wav = encodeWav(buf);
+      const nid = uid();
+      registry.put(nid, wav); // salva no IndexedDB — sobrevive ao F5
+      const base = (srcMeta?.name ?? "vídeo").replace(/\.[^.]+$/, "");
+      newMeta = {
+        id: nid,
+        name: `${base} — áudio`,
+        kind: "audio",
+        duration: buf.duration,
+        width: 0,
+        height: 0,
+        peaks: peaksFromBuffer(buf, 900),
+        source: "local",
+      };
+      mediaId = nid;
+    } catch {
+      return null;
     }
     const audioClip = makeClip({
-      ...clip,
+      ...cloneClip(clip),
       id: uid(),
       kind: "audio",
       trackId: audioTrack.id,
       start: place,
       mediaId,
       muted: false,
-      // herda in/out/speed/volume — o waveform (montanhas) aparece sozinho
+      // M-05: herda in/out/speed/volume/fades — NÃO herda o visual do
+      // vídeo (transição/keyframes/animação/efeitos/texto)
+      transitionIn: undefined,
+      keyframes: undefined,
+      animation: undefined,
+      effects: undefined,
+      text: undefined,
+      videoHidden: undefined,
+      silenceMark: undefined,
+      isCaption: undefined,
     });
     get().pushHistory();
     set((st) => ({
@@ -745,7 +1008,7 @@ export const useProject = create<ProjectState>((set, get) => ({
         ...st.clips.map((c) => (c.id === id ? { ...c, muted: true, audioDetached: true } : c)), // original fica mudo (áudio destacado)
         audioClip,
       ],
-      media: newMeta ? [...st.media, newMeta] : st.media, // WAV entra na aba Áudio
+      media: [...st.media, newMeta], // WAV entra na aba Áudio
       selectedId: audioClip.id,
       selectedIds: [audioClip.id],
     }));
@@ -767,17 +1030,17 @@ export const useProject = create<ProjectState>((set, get) => ({
         if (!ranges.length) continue;
         // "excluir só áudio": vídeo continua (mutado no trecho), áudio puro é CORTADO fora
         const pieceMode = mode === "delaudio" ? (live.kind === "audio" ? "both" : "audio") : mode;
-        const pieces = buildSilencePieces(live, ranges, pieceMode);
-        if (!pieces.length) continue;
+        let pieces = buildSilencePieces(live, ranges, pieceMode);
+        // A-03: delaudio remove SÓ as peças de silêncio recém-criadas
+        // deste clipe — nunca áudio mutado sem relação no resto do projeto
+        if (mode === "delaudio") pieces = pieces.filter((p) => !(p.kind === "audio" && p.silenceMark));
+        // A-03: silêncio no clipe inteiro apaga o clipe aqui também
+        // (antes applySilence apagava e applySilenceToMany não fazia nada)
         clips = [...clips.filter((c) => c.id !== live.id), ...pieces];
         // v7.1: a seleção marca SÓ os trechos sem som (Delete apaga os silêncios,
         // não a faixa inteira como acontecia antes)
         selIds.push(...pieces.filter((p) => p.silenceMark).map((p) => p.id));
         touched++;
-      }
-      // "excluir só áudio": a vassoura também leva os áudios sem som do projeto inteiro
-      if (mode === "delaudio") {
-        clips = clips.filter((c) => !(c.kind === "audio" && (c.muted || (c.volume ?? 1) <= 0.001)));
       }
       return {
         clips,
@@ -790,7 +1053,9 @@ export const useProject = create<ProjectState>((set, get) => ({
   deleteSilentClips: () => {
     const st0 = get();
     // "sem som" = clipe de áudio mutado (pedaço do cortar-silêncio) ou com volume zerado
-    const doomed = st0.clips.filter((c) => c.silenceMark || (c.kind === "audio" && (c.muted || (c.volume ?? 1) <= 0.001)));
+    // M-10: a vassoura leva só o áudio que o DETECTOR marcou — vídeo com
+    // silenceMark (modo cena) e volume 0 intencional ficam
+    const doomed = st0.clips.filter((c) => c.kind === "audio" && c.silenceMark);
     if (!doomed.length) return 0;
     const ids = new Set(doomed.map((c) => c.id));
     st0.pushHistory();
@@ -824,7 +1089,7 @@ export const useProject = create<ProjectState>((set, get) => ({
     const s = get();
     const trackClips = s.clips.filter((x) => x.trackId === c.trackId);
     const start = trackClips.reduce((acc, x) => Math.max(acc, clipEnd(x)), 0);
-    const copy: Clip = { ...c, id: uid(), start };
+    const copy: Clip = cloneClip(c, { id: uid(), start }); // M-05 cópia profunda
     get().pushHistory();
     set((st) => ({ clips: [...st.clips, copy], selectedId: copy.id, selectedIds: [copy.id] }));
   },
@@ -841,14 +1106,11 @@ export const useProject = create<ProjectState>((set, get) => ({
       for (const c of chosen) {
         const idx = clips.findIndex((x) => x.id === c.id);
         if (idx < 0) continue;
-        const left: Clip = { ...clips[idx], duration: t - clips[idx].start };
-        const right: Clip = {
-          ...clips[idx],
-          id: uid(),
-          start: t,
-          duration: clipEnd(clips[idx]) - t,
-          inPoint: clips[idx].inPoint + (t - clips[idx].start) * clips[idx].speed,
-        };
+        // A-02: sliceClip reparte transição/fades/keyframes/animação/
+        // efeitos/palavras e acerta in/out dos dois lados
+        const rel = t - clips[idx].start;
+        const left = sliceClip(clips[idx], 0, rel);
+        const right = sliceClip(clips[idx], rel, clips[idx].duration, { id: uid() });
         clips[idx] = left;
         added.push(right);
       }
@@ -878,7 +1140,7 @@ export const useProject = create<ProjectState>((set, get) => ({
     const starts = new Map<string, number>();
     for (const tr of s.tracks) {
       const onTrack = s.clips.filter((c) => c.trackId === tr.id).sort((a, b) => a.start - b.start);
-      let pos = 0;
+      let pos = onTrack[0]?.start ?? 0; // B-04: 1º clipe não é arrastado pra 0
       for (const c of onTrack) {
         if (Math.abs(c.start - pos) > 0.01) {
           starts.set(c.id, pos);
@@ -901,6 +1163,11 @@ export const useProject = create<ProjectState>((set, get) => ({
     }));
   },
   addOrUpdateKeyframe: (clipId, time, props) => {
+    // M-06: clipe inexistente é no-op limpo (sem histórico, retorno null
+    // honesto); tempo clampado pra dentro do clipe
+    const target = get().clips.find((c) => c.id === clipId);
+    if (!target) return null;
+    time = Math.max(0, Math.min(target.duration, time));
     get().pushHistory();
     let createdKf: Keyframe | null = null;
     set((s) => ({
@@ -936,7 +1203,7 @@ export const useProject = create<ProjectState>((set, get) => ({
         return { ...c, keyframes: kfs };
       }),
     }));
-    return createdKf!;
+    return createdKf;
   },
   deleteKeyframe: (clipId, keyframeId) => {
     get().pushHistory();
@@ -987,22 +1254,27 @@ export const useProject = create<ProjectState>((set, get) => ({
   },
   copyClip: (id) => {
     const c = get().clips.find((x) => x.id === id);
-    if (c) clipboard = { ...c };
+    if (c) clipboard = cloneClip(c); // M-05
   },
   cutClip: (id) => {
     const c = get().clips.find((x) => x.id === id);
     if (!c) return;
-    clipboard = { ...c };
+    clipboard = cloneClip(c); // M-05
     get().deleteClip(id);
   },
   pasteAtPlayhead: () => {
     if (!clipboard) return;
     const t = playheadRef();
     const s = get();
-    const track = s.tracks.find((tr) => tr.id === clipboard!.trackId) ? clipboard!.trackId : (s.tracks.find((tr) => tr.kind === "text")?.id ?? "V1");
+    // M-05: faixa original sumiu → faixa do MESMO TIPO (vídeo nunca cai
+    // na faixa de texto, áudio nunca na de vídeo…)
+    const wantKind = clipboard!.kind === "text" ? "text" : clipboard!.kind === "audio" ? "audio" : "video";
+    const track = s.tracks.find((tr) => tr.id === clipboard!.trackId)?.id
+      ?? s.tracks.find((tr) => tr.kind === wantKind)?.id;
+    if (!track) return;
     const onTrack = s.clips.filter((c) => c.trackId === track);
     const start = Math.max(0, t);
-    const copy: Clip = { ...clipboard, id: uid(), start, trackId: track };
+    const copy: Clip = cloneClip(clipboard!, { id: uid(), start, trackId: track });
     // se colar em cima de outro clipe, empurra pro fim da faixa
     const collides = onTrack.some((c) => copy.start < clipEnd(c) && clipEnd(copy) > c.start);
     if (collides) {
@@ -1011,8 +1283,10 @@ export const useProject = create<ProjectState>((set, get) => ({
     get().pushHistory();
     set((st) => ({ clips: [...st.clips, copy], selectedId: copy.id, selectedIds: [copy.id] }));
   },
-  toggleTrack: (id, field) =>
-    set((s) => ({ tracks: s.tracks.map((t) => (t.id === id ? { ...t, [field]: !t[field] } : t)) })),
+  toggleTrack: (id, field) => {
+    get().pushHistory(); // M-04: mutar/ocultar faixa desfaz como o resto
+    set((s) => ({ tracks: s.tracks.map((t) => (t.id === id ? { ...t, [field]: !t[field] } : t)) }));
+  },
   addTrack: (kind) => {
     const s = get();
     const count = s.tracks.filter((t) => t.kind === kind).length + 1;
@@ -1038,6 +1312,16 @@ export const useProject = create<ProjectState>((set, get) => ({
     set((st) => ({ tracks: st.tracks.filter((t) => t.id !== id) }));
   },
 }));
+
+// A-07: materializa o histórico adiado na primeira mudança real de estado
+useProject.subscribe((state) => {
+  if (!pendingHistory) return;
+  if (snapshotJson(state) === pendingHistory.json) return; // clique/seleção: nada mudou
+  const { snapshot } = pendingHistory;
+  pendingHistory = null;
+  useProject.setState({ past: [...state.past.slice(-59), snapshot], future: [] });
+  reconcileRegistry(useProject.getState());
+});
 
 // ---------- leitura do playhead sem criar ciclo de import (usePlayback é declarado abaixo, ----------
 // ---------- mas playheadRef só roda depois da inicialização do módulo) -------------------------
@@ -1077,8 +1361,10 @@ export function computeEffectiveDuration(clips: Clip[], tracks: Track[]): number
   let end = 0;
   for (const c of clips) {
     const tr = tracks.find((t) => t.id === c.trackId);
-    const visible = !c.videoHidden && !tr?.hidden;
-    const audible = !c.muted && !tr?.muted && (c.kind === "video" || c.kind === "audio");
+    // M-02: áudio não é "visível" e volume 0 não é audível — silêncio no
+    // fim não segura playhead/exportação
+    const visible = c.kind !== "audio" && !c.videoHidden && !tr?.hidden;
+    const audible = !c.muted && !tr?.muted && (c.volume ?? 1) > 0.001 && (c.kind === "video" || c.kind === "audio");
     if (visible || audible) end = Math.max(end, clipEnd(c));
   }
   return end;
@@ -1090,6 +1376,7 @@ let activeProjectId: string | null = null;
 /** Define qual edição da biblioteca recebe o autosave (a home chama ao abrir). */
 export function setActiveProject(id: string | null) {
   activeProjectId = id;
+  useSaveStatus.getState().reset(); // indicador não herda o "salvo" de outra edição
 }
 
 export function getActiveProjectId() {
@@ -1108,10 +1395,10 @@ function migrate(data: { project: ProjectMeta; tracks: Track[]; clips: Clip[]; m
   return data;
 }
 
-export function saveToStorage() {
+/** snapshot atual no formato de persistência (autosave e backup usam o mesmo) */
+export function currentSnapshot(): projects.ProjectSnapshot {
   const s = useProject.getState();
-  if (!activeProjectId) return; // sem edição aberta (home) — não salva nada
-  projects.saveProjectSnapshot(activeProjectId, {
+  return {
     project: s.project,
     tracks: s.tracks,
     clips: s.clips,
@@ -1120,7 +1407,19 @@ export function saveToStorage() {
       missing: !registry.hasBlob(m.id),
     })),
     folders: s.folders,
-  });
+  };
+}
+
+/**
+ * C-03: salva e devolve o resultado REAL, alimentando o indicador da
+ * TopBar. null = sem edição aberta (home), nada a salvar.
+ */
+export function saveToStorage(): projects.SaveSnapshotResult | null {
+  if (!activeProjectId) return null;
+  const res = projects.saveProjectSnapshot(activeProjectId, currentSnapshot());
+  if (res.ok) useSaveStatus.getState().reportSaved(res.savedAt, res.degraded);
+  else useSaveStatus.getState().reportError(res.reason, res.detail);
+  return res;
 }
 
 export function loadFromStorage(): { project: ProjectMeta; tracks: Track[]; clips: Clip[]; media: MediaMeta[] } | null {

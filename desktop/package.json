@@ -2,6 +2,7 @@
   "name": "galaxycut-desktop",
   "version": "9.4.3",
   "description": "GalaxyCut — Editor de Vídeo para Criadores",
+  "author": "Lucas Gabriel Dev",
   "main": "main.js",
   "repository": {
     "type": "git",
@@ -13,7 +14,9 @@
     "dist:linux": "electron-builder --linux AppImage",
     "dist:win": "electron-builder --win nsis",
     "dist:mac": "electron-builder --mac dmg",
-    "dist:all": "electron-builder -mwl"
+    "dist:all": "electron-builder -mwl",
+    "test": "node --test test/security.test.js test/packaging.test.js",
+    "smoke:package": "node scripts/smoke-package.js"
   },
   "build": {
     "appId": "app.galaxycut.desktop",
@@ -24,8 +27,10 @@
     },
     "files": [
       "main.js",
+      "preload.js",
+      "security.js",
       "package.json",
-      "out/**/*"
+      "www/**/*"
     ],
     "linux": {
       "target": [

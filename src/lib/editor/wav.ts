@@ -1,5 +1,8 @@
 // GalaxyCut — extrair o áudio de um vídeo como arquivo WAV de verdade
-// Decodificador universal de áudio resiliente a todos os formatos (MP4, MKV, MOV, WebM, AVI, etc.)
+// Decodificador de áudio: tenta Web Audio e, se o contêiner não abrir direto,
+// captura pelo elemento de mídia. Se nada decodificar, ERRO claro (C-02) —
+// nunca silêncio inventado, que fazia o detector de silêncio marcar o arquivo
+// inteiro e oferecer apagar a mídia.
 "use client";
 
 /** Codifica um AudioBuffer em WAV PCM 16-bit (compatível com tudo). */
@@ -81,18 +84,44 @@ export function decodeCtx(): AudioContext {
 }
 
 /**
+ * Erro de decodificação de áudio (C-02). `code` distingue os casos que a UI
+ * trata diferente:
+ * - "decode-failed": o navegador não conseguiu decodificar o som deste
+ *   arquivo (contêiner/codec exótico ou arquivo quebrado);
+ * - "no-audio-track": o arquivo simplesmente não tem faixa de áudio;
+ * - "unavailable": sem Web Audio neste navegador.
+ * Em todos, o arquivo original fica intacto — quem chamou avisa o usuário.
+ */
+export class AudioDecodeError extends Error {
+  readonly code: "decode-failed" | "no-audio-track" | "unavailable";
+  constructor(code: AudioDecodeError["code"], message: string) {
+    super(message);
+    this.name = "AudioDecodeError";
+    this.code = code;
+  }
+}
+
+const DECODE_FAILED_MSG =
+  "Não consegui decodificar o áudio deste arquivo neste navegador. " +
+  "O arquivo original não foi alterado — tente converter o arquivo para MP4/WebM (vídeo) ou WAV/MP3 (áudio) e importar de novo.";
+
+/**
  * Decodifica o áudio de QUALQUER mídia (vídeo ou áudio) num AudioBuffer.
- * Possui fallback em cascata para containers complexos (MKV, MOV, AVI, etc.)
- * e garante que nunca lance exceções fatais.
  *
- * v9.4.3: o `durationHint` deixou de ser um "palpite" e virou o EXPECTADO:
- * quando o fallback precisa devolver silêncio, ele devolve o silêncio do
- * tamanho que a mídia deveria ter — antes ele devolvia 5s e a legenda de IA
- * saía truncada (o transcritor só ouvia os primeiros 5 segundos do clipe).
+ * C-02: NUNCA devolve silêncio inventado. Antes, quando a decodificação
+ * falhava, o fallback devolvia um buffer mudo do tamanho esperado — o
+ * detector de silêncio então marcava o arquivo INTEIRO como silêncio e
+ * oferecia excluir tudo, o "extrair áudio" gerava WAV mudo e os peaks
+ * saíam planos. Agora a falha sobe como AudioDecodeError e cada chamador
+ * decide: avisar o usuário (detector, extrair, transformar voz, converter)
+ * ou seguir sem peaks/duração fina (importação — o arquivo é preservado).
+ *
+ * `durationHint` é a duração esperada da mídia: o fallback por captura
+ * roda em tempo real e usa esse valor pra saber quanto esperar.
  */
 export async function decodeAudioOf(blob: Blob, durationHint = 5): Promise<AudioBuffer> {
   if (typeof window === "undefined" || !(window.AudioContext || (window as unknown as { webkitAudioContext?: unknown }).webkitAudioContext)) {
-    throw new Error("Web Audio API indisponível");
+    throw new AudioDecodeError("unavailable", "Web Audio API indisponível neste navegador — não consegui decodificar o áudio. O arquivo original não foi alterado.");
   }
 
   const ctx = decodeCtx();
@@ -100,22 +129,19 @@ export async function decodeAudioOf(blob: Blob, durationHint = 5): Promise<Audio
   // 1) Tentativa direta via Web Audio API (instantâneo para MP3, WAV, AAC, OGG, WebM, MP4)
   try {
     const ab = await blob.slice(0).arrayBuffer();
-    const buf = await ctx.decodeAudioData(ab);
-    return buf;
+    return await ctx.decodeAudioData(ab);
   } catch {
-    // 2) Fallback para containers onde decodeAudioData direto falha (MKV, AVI, etc.)
-    try {
-      const buf = await decodeAudioViaElement(blob, ctx, durationHint);
-      return buf;
-    } catch {
-      // 3) Fallback seguro: cria um buffer de silêncio para não quebrar a aplicação
-      const safeDuration = Math.max(0.5, durationHint || 5);
-      return ctx.createBuffer(2, Math.max(1, Math.round(safeDuration * 48000)), 48000);
-    }
+    // 2) Fallback para containers onde decodeAudioData direto falha (MKV, AVI, etc.):
+    //    captura pelo decodificador nativo do elemento de mídia. Se ele também
+    //    não der conta, o AudioDecodeError dele sobe — sem silêncio falso.
+    return decodeAudioViaElement(blob, ctx, durationHint);
   }
 }
 
-/** Extrai trilha de áudio usando o decodificador nativo de mídia do navegador */
+/** Extrai trilha de áudio usando o decodificador nativo de mídia do navegador.
+ *  Rejeita com AudioDecodeError quando não há faixa de áudio, quando o
+ *  navegador não sabe ler o arquivo ou quando a captura não produz som
+ *  decodificável — nunca resolve com silêncio inventado (C-02). */
 function decodeAudioViaElement(blob: Blob, ctx: AudioContext, durationHint: number): Promise<AudioBuffer> {
   return new Promise((resolve, reject) => {
     const url = URL.createObjectURL(blob);
@@ -126,22 +152,19 @@ function decodeAudioViaElement(blob: Blob, ctx: AudioContext, durationHint: numb
 
     let settled = false;
     let timer: ReturnType<typeof setTimeout> | null = null;
-    const cleanup = () => {
+    const settle = (fn: () => void) => {
       if (settled) return;
       settled = true;
       if (timer) clearTimeout(timer);
       URL.revokeObjectURL(url);
       v.remove();
+      fn();
     };
-    /** silêncio do tamanho ESPERADO (nunca 5s fixos — cortava a mídia) */
-    const silence = (sec: number) =>
-      ctx.createBuffer(2, Math.max(1, Math.round(Math.max(0.5, sec) * 48000)), 48000);
+    const fail = (code: AudioDecodeError["code"], message: string) =>
+      settle(() => reject(new AudioDecodeError(code, message)));
 
     // timeout de CARREGAMENTO (metadados): 10s — sem metadado não há captura
-    timer = setTimeout(() => {
-      cleanup();
-      resolve(silence(durationHint || 5));
-    }, 10_000);
+    timer = setTimeout(() => fail("decode-failed", DECODE_FAILED_MSG), 10_000);
 
     v.onloadedmetadata = async () => {
       try {
@@ -149,75 +172,75 @@ function decodeAudioViaElement(blob: Blob, ctx: AudioContext, durationHint: numb
         const captureable = v as HTMLVideoElement & { captureStream?: () => MediaStream; mozCaptureStream?: () => MediaStream };
         const captureFn = captureable.captureStream ?? captureable.mozCaptureStream;
 
-        if (typeof captureFn === "function" && typeof MediaRecorder !== "undefined") {
-          const stream: MediaStream = captureFn.call(v);
-          const audioTracks = stream.getAudioTracks();
+        if (typeof captureFn !== "function") {
+          fail("decode-failed", DECODE_FAILED_MSG);
+          return;
+        }
 
-          if (!audioTracks.length) {
-            cleanup();
-            resolve(silence(dur));
+        const stream: MediaStream = captureFn.call(v);
+        const audioTracks = stream.getAudioTracks();
+        if (!audioTracks.length) {
+          fail(
+            "no-audio-track",
+            "Este arquivo não tem faixa de áudio — não há som para extrair ou analisar. O arquivo original não foi alterado."
+          );
+          return;
+        }
+        if (typeof MediaRecorder === "undefined") {
+          fail("decode-failed", DECODE_FAILED_MSG);
+          return;
+        }
+
+        const mimeType = MediaRecorder.isTypeSupported("audio/webm;codecs=opus")
+          ? "audio/webm;codecs=opus"
+          : MediaRecorder.isTypeSupported("audio/webm")
+            ? "audio/webm"
+            : "";
+
+        const rec = new MediaRecorder(new MediaStream(audioTracks), {
+          mimeType: mimeType || undefined,
+        });
+        const chunks: BlobPart[] = [];
+        rec.ondataavailable = (e) => {
+          if (e.data.size > 0) chunks.push(e.data);
+        };
+
+        rec.onstop = async () => {
+          if (!chunks.length) {
+            fail("decode-failed", DECODE_FAILED_MSG);
             return;
           }
+          try {
+            const audioBlob = new Blob(chunks, { type: mimeType || "audio/webm" });
+            const arr = await audioBlob.arrayBuffer();
+            const decoded = await ctx.decodeAudioData(arr);
+            settle(() => resolve(decoded));
+          } catch {
+            fail("decode-failed", DECODE_FAILED_MSG);
+          }
+        };
 
-          const mimeType = MediaRecorder.isTypeSupported("audio/webm;codecs=opus")
-            ? "audio/webm;codecs=opus"
-            : MediaRecorder.isTypeSupported("audio/webm")
-              ? "audio/webm"
-              : "";
+        rec.start(100);
+        // velocidade NORMAL: acelerar afinaria e encurtaria o áudio capturado
+        v.playbackRate = 1.0;
+        await v.play().catch(() => undefined);
 
-          const rec = new MediaRecorder(new MediaStream(audioTracks), {
-            mimeType: mimeType || undefined,
-          });
-          const chunks: BlobPart[] = [];
-          rec.ondataavailable = (e) => {
-            if (e.data.size > 0) chunks.push(e.data);
-          };
+        v.onended = () => {
+          if (rec.state === "recording") rec.stop();
+        };
 
-          rec.onstop = async () => {
-            cleanup();
-            try {
-              const audioBlob = new Blob(chunks, { type: mimeType || "audio/webm" });
-              const arr = await audioBlob.arrayBuffer();
-              const decoded = await ctx.decodeAudioData(arr);
-              resolve(decoded);
-            } catch {
-              resolve(silence(dur));
-            }
-          };
-
-          rec.start(100);
-          // v9.4.3: velocidade NORMAL. O 4.0× (v9.1) acelerava E afinava o
-          // áudio capturado (1/4 da duração, voz irreconhecível) e o timeout
-          // fixo de 8s cortava a captura em mídias > 32s — o resultado eram
-          // legendas de IA truncadas (só a frente da timeline).
-          v.playbackRate = 1.0;
-          await v.play().catch(() => {});
-
-          v.onended = () => {
-            if (rec.state === "recording") rec.stop();
-          };
-
-          // timeout da CAPTURA: a captura é em tempo real, então o prazo
-          // acompanha a duração real da mídia (+ folga). Se estourar, entrega
-          // o que já foi capturado em vez de devolver silêncio.
-          if (timer) clearTimeout(timer);
-          timer = setTimeout(() => {
-            if (rec.state === "recording") rec.stop();
-          }, Math.min(15 * 60_000, dur * 1000 + 8000));
-        } else {
-          cleanup();
-          resolve(silence(dur));
-        }
-      } catch (err) {
-        cleanup();
-        reject(err);
+        // timeout da CAPTURA: a captura é em tempo real, então o prazo
+        // acompanha a duração real da mídia (+ folga). Se estourar, entrega
+        // o que já foi capturado em vez de descartar tudo.
+        if (timer) clearTimeout(timer);
+        timer = setTimeout(() => {
+          if (rec.state === "recording") rec.stop();
+        }, Math.min(15 * 60_000, dur * 1000 + 8000));
+      } catch {
+        fail("decode-failed", DECODE_FAILED_MSG);
       }
     };
 
-    v.onerror = () => {
-      cleanup();
-      // Não trava: retorna silêncio se o vídeo não tiver faixa de áudio
-      resolve(silence(durationHint || 5));
-    };
+    v.onerror = () => fail("decode-failed", DECODE_FAILED_MSG);
   });
 }

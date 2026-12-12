@@ -1,6 +1,7 @@
 // GalaxyCut — Inspetor de Animações Prontas estilo CapCut (Entrada, Saída, Combo)
 "use client";
 
+import { t as tr } from "@/lib/editor/i18n";
 import { useProject } from "@/lib/editor/store";
 import {
   Clip,
@@ -82,7 +83,7 @@ export function AnimationInspector({ clip }: { clip: Clip }) {
             onClick={() => {
               setClipAnimation(clip.id, undefined);
               engine.markDirty();
-              toast.success("Animações removidas");
+              toast.success(tr("msg.animRemoved"));
             }}
             className="text-[10px] text-zinc-500 hover:text-red-400 transition"
           >

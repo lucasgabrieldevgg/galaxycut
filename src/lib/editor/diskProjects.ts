@@ -6,6 +6,7 @@
 import { useProject, getActiveProjectId } from "./store";
 import { registry } from "./media";
 import { desktop } from "./desktop";
+import { validateProjectSnapshot } from "./projectValidation";
 import type { Clip, MediaFolder, MediaMeta, ProjectMeta, Track } from "./types";
 
 export interface DiskSnapshot {
@@ -52,7 +53,7 @@ export async function saveToDisk(autosave: boolean): Promise<string | null> {
       if (known.has(m.id) || !registry.hasBlob(m.id)) continue;
       const blob = registry.getBlob(m.id)!;
       newMedia.push({ id: m.id, ext: extOf(m.id), buffer: await blob.arrayBuffer() });
-      known.add(m.id);
+      // NÃO marca como salva ainda: se a gravação falhar, a próxima tenta de novo
     }
     const snapshot: DiskSnapshot = {
       project: s.project,
@@ -64,7 +65,9 @@ export async function saveToDisk(autosave: boolean): Promise<string | null> {
       past: s.past.slice(-30),
       future: s.future.slice(0, 30),
     };
-    return await desktop.projectSave({ id, name: s.project.name, snapshot, newMedia, autosave });
+    const savedPath = await desktop.projectSave({ id, name: s.project.name, snapshot, newMedia, autosave });
+    if (savedPath) for (const m of newMedia) known.add(m.id); // só agora é verdade
+    return savedPath;
   } catch {
     // disco cheio / pasta bloqueada: o autosave do navegador continua valendo
     return null;
@@ -87,7 +90,12 @@ export async function loadDiskProject(id: string): Promise<DiskSnapshot | null> 
   try {
     const res = await desktop.projectLoad(id);
     if (!res?.snapshot) return null;
-    const snap = res.snapshot as unknown as DiskSnapshot;
+    // A-12: projeto.json quebrado/editado à mão não entra no editor —
+    // devolve null e quem chamou cai pra cópia do navegador.
+    const valid = validateProjectSnapshot(res.snapshot);
+    if (!valid.ok) return null;
+    const raw = res.snapshot as unknown as DiskSnapshot;
+    const snap: DiskSnapshot = { ...valid.snapshot, past: raw.past, future: raw.future };
     // arquivos de mídia voltam pro registro (e pro IndexedDB do navegador)
     for (const m of res.media ?? []) {
       if (!registry.hasBlob(m.id)) {

@@ -75,19 +75,28 @@ export function windowWordsToAbsolute(
   off: number,
   winEnd: number,
   isLastWindow: boolean,
-  lastEnd: number
+  lastEnd: number,
+  prevWord?: { w: string; s: number } | null
 ): { words: AbsoluteWord[]; lastEnd: number } {
   const out: AbsoluteWord[] = [];
+  // M-09: a última palavra aceita (texto+tempo) barra a duplicata da
+  // sobreposição mesmo quando ela volta um pouco DEPOIS do lastEnd
+  let lastText = prevWord ? prevWord.w.toLowerCase() : "";
+  let lastStart = prevWord ? prevWord.s : -Infinity;
   for (const c of words) {
     const text = (c.text ?? "").replace(/\s+/g, "");
     if (!text) continue;
     const s = (c.start ?? lastEnd - off) + off;
     let e = c.end ?? null;
     e = (e == null ? s - off + 0.4 : e) + off;
+    e = Math.max(s + 0.12, e); // end<start não regride o lastEnd
     if (!isLastWindow && e > winEnd - 0.35) continue;
     if (s < lastEnd - 0.06) continue;
+    if (text.toLowerCase() === lastText && s - lastStart < 0.6) continue;
     lastEnd = Math.max(lastEnd, e);
-    out.push({ w: text, s, e: Math.max(s + 0.12, e) });
+    lastText = text.toLowerCase();
+    lastStart = s;
+    out.push({ w: text, s, e });
   }
   return { words: out, lastEnd };
 }

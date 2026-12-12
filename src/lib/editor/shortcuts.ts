@@ -20,6 +20,11 @@ export const SHORTCUT_DEFS: ShortcutDef[] = [
   { id: "frameFwd", label: "Andar 1 quadro pra frente (Shift = 10)", group: "Reprodução", def: "arrowright" },
   { id: "goHome", label: "Ir pro começo da timeline", group: "Reprodução", def: "home" },
   { id: "goEnd", label: "Ir pro fim do conteúdo", group: "Reprodução", def: "end" },
+  // Fase 3: shuttle J/K/L (padrão profissional) — J era "juntar clipes",
+  // que foi pra Shift+G; o load() migra overrides antigos dessas teclas
+  { id: "shuttleBack", label: "Voltar rápido (J: 1×→2×→4×→8× pra trás)", group: "Reprodução", def: "j" },
+  { id: "shuttleStop", label: "Parar (K do shuttle)", group: "Reprodução", def: "k" },
+  { id: "shuttleFwd", label: "Avançar rápido (L: 1×→2×→4×→8×)", group: "Reprodução", def: "l" },
 
   // ---- Edição ----
   { id: "split", label: "Cortar (dividir) o clipe na agulha", group: "Edição", def: "s" },
@@ -33,7 +38,7 @@ export const SHORTCUT_DEFS: ShortcutDef[] = [
   { id: "duplicate", label: "Duplicar clipe", group: "Edição", def: "ctrl+d" },
   { id: "mute", label: "Silenciar / ativar som do clipe", group: "Edição", def: "m" },
   { id: "closeGap", label: "Fechar espaço antes do clipe (encostar)", group: "Edição", def: "g" },
-  { id: "closeAllGaps", label: "Juntar todos os clipes da faixa", group: "Edição", def: "j" },
+  { id: "closeAllGaps", label: "Juntar todos os clipes da faixa", group: "Edição", def: "shift+g" },
   { id: "broom", label: "Vassoura: apagar áudios sem som", group: "Edição", def: "b" },
   { id: "undo", label: "Desfazer última alteração", group: "Edição", def: "ctrl+z" },
   { id: "redo", label: "Refazer alteração", group: "Edição", def: "ctrl+shift+z" },
@@ -42,7 +47,11 @@ export const SHORTCUT_DEFS: ShortcutDef[] = [
   { id: "snapToggle", label: "Ativar / desativar ímã (Snap)", group: "Timeline", def: "n" },
   { id: "save", label: "Salvar projeto agora", group: "Projeto", def: "ctrl+s" },
   { id: "export", label: "Abrir exportação", group: "Projeto", def: "ctrl+e" },
-  { id: "silence", label: "Detector de silêncio", group: "Projeto", def: "ctrl+k" },
+  { id: "silence", label: "Detector de silêncio", group: "Projeto", def: "ctrl+shift+k" },
+  // Fase 3: Ctrl+K virou a paleta de comandos (padrão universal); o
+  // detector de silêncio foi pra Ctrl+Shift+K e continua na paleta
+  { id: "commandPalette", label: "Paleta de comandos (buscar qualquer função)", group: "Projeto", def: "ctrl+k" },
+  { id: "help", label: "Ajuda / todos os comandos", group: "Projeto", def: "?" },
   { id: "settings", label: "Abrir configurações", group: "Projeto", def: "ctrl+," },
 
   // ---- referência do mouse (não rebindáveis) ----
@@ -83,6 +92,11 @@ function load(): ComboMap {
       const v = parsed[d.id];
       if (typeof v === "string") out[d.id] = v;
     }
+    // Fase 3: Ctrl+K e J mudaram de dono (paleta/shuttle). Override salvo
+    // com o valor que era o PADRÃO antigo é resíduo, não escolha — solta
+    // pra tecla nova funcionar; quem redefiniu de verdade mantém.
+    if (out.silence === "ctrl+k") delete out.silence;
+    if (out.closeAllGaps === "j") delete out.closeAllGaps;
     return out;
   } catch {
     return {};
@@ -107,8 +121,9 @@ export function comboFromEvent(e: KeyboardEvent): string {
   const parts: string[] = [];
   if (mod) parts.push("ctrl");
   if (e.altKey) parts.push("alt");
-  if (e.shiftKey && k === "space") parts.push("shift");
-  else if (e.shiftKey && (k.length > 1 || mod || e.altKey)) parts.push("shift"); // shift+setas e ctrl+shift+letra
+  // M-13: Shift+letra é combo próprio (shift+s) — não dispara a ação da
+  // letra pura. Símbolo já vem shiftado no e.key (!, @…), sem prefixo.
+  if (e.shiftKey && (k.length > 1 || mod || e.altKey || /^[a-z]$/.test(k))) parts.push("shift");
   parts.push(k);
   return parts.join("+");
 }
@@ -185,17 +200,28 @@ export const useShortcuts = create<ShortcutState>((set, get) => ({
 /** Qual ação esse evento dispara? (considera overrides + apelidos) */
 export function actionForEvent(e: KeyboardEvent): string | null {
   const combo = comboFromEvent(e);
-  const aliased = ALIASES[combo] ?? combo;
   const st = useShortcuts.getState();
   const map = st.combos;
-  for (const d of SHORTCUT_DEFS) {
-    if (d.fixed) continue;
-    const cur = map[d.id] ?? d.def;
-    if (!cur) continue;
-    if (cur === combo || cur === aliased) return d.id;
+  const findByCombo = (target: string) => {
+    for (const d of SHORTCUT_DEFS) {
+      if (d.fixed) continue;
+      const cur = map[d.id] ?? d.def;
+      if (cur && cur === target) return d.id;
+    }
+    return null;
+  };
+  // M-13: tecla redefinida pelo dono vence o alias fixo (c→s só vale se
+  // ninguém usa o "c" de verdade)
+  const direct = findByCombo(combo);
+  if (direct) return direct;
+  const aliased = ALIASES[combo] ?? combo;
+  if (aliased !== combo) {
+    const viaAlias = findByCombo(aliased);
+    if (viaAlias) return viaAlias;
   }
   // shift+seta continua andando 10 quadros mesmo com shift no combo
-  const bare = aliased.replace(/^shift\+/, "");
+  // (só setas — Shift+letra NÃO cai na ação da letra pura, M-13)
+  const bare = /^shift\+arrow/.test(aliased) ? aliased.replace(/^shift\+/, "") : aliased;
   if (bare !== aliased) {
     for (const d of SHORTCUT_DEFS) {
       if (d.fixed) continue;

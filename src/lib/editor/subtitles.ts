@@ -3,9 +3,9 @@
 
 import { create } from "zustand";
 import { registry } from "./media";
-import { KaraokeWord, Clip } from "./types";
+import { KaraokeWord, Clip, Track } from "./types";
 import { decodeAudioOf } from "./wav";
-import { planWindows, windowWordsToAbsolute, transcriptionCoverageWarning } from "./subtitleWindows";
+import { transcriptionCoverageWarning } from "./subtitleWindows";
 
 export interface SubSegment {
   start: number;
@@ -31,10 +31,9 @@ export const WHISPER_MODELS: { id: WhisperModelId; label: string; hint: string }
   { id: "medium", label: "Máximo", hint: "~750 MB · a precisão mais alta que dá pra rodar no navegador (exige paciência e RAM)" },
 ];
 
-// import() dinâmico de URL externa sem o bundler enxergar (legado — hoje o worker importa direto)
-const dynImport = new Function("u", "return import(u)") as (u: string) => Promise<Record<string, unknown>>;
-
-const TRANSFORMERS_URL = "https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.3.3";
+// Fase 3: transformers.js EMPACOTADO (versão travada no lockfile) e WASM
+// self-hosted em public/ort/ — nenhum código executável vem de CDN.
+// Antes: import() de jsdelivr sem SRI dentro de worker-blob.
 // v7.1: modelos da XENOVA — os "onnx-community" não têm cross-attentions nos
 // pesos quantizados, então o return_timestamps:"word" falhava no final com
 // "Model outputs must contain cross attentions" (o bug que travava em 10% e
@@ -88,9 +87,9 @@ let pendingCancel: ((reason: Error) => void) | null = null;
 
 function ensureWhisperWorker(): Worker {
   if (whisperWorker) return whisperWorker;
-  const blob = new Blob([WORKER_SRC], { type: "text/javascript" });
-  const url = URL.createObjectURL(blob);
-  const w = new Worker(url, { type: "module" });
+  // worker empacotado pelo bundler (whisperWorker.ts) — chunk próprio,
+  // só baixa quando a primeira legenda é gerada
+  const w = new Worker(new URL("./whisperWorker.ts", import.meta.url), { type: "module" });
   w.onmessage = (ev: MessageEvent) => workerListener?.(ev.data as WorkerMsg);
   w.onerror = (e) => workerListener?.({ type: "error", message: e.message || "o worker de IA não abriu" });
   whisperWorker = w;
@@ -170,128 +169,6 @@ function makeEstimatingProgress(onProgress: (p: WhisperProgress) => void, cached
   return { feed, stop, get perWinSec() { return lastPerWin; } };
 }
 
-// código do worker (blob module): importa o transformers.js do CDN, mantém o
-// cache de pipelines e responde TUDO com a etiqueta do job (worker persistente
-// = várias transcrições na mesma sessão, modelo carregado 1× só)
-const WORKER_SRC = `
-import { pipeline, env } from "${TRANSFORMERS_URL}";
-
-// v9.4.3: as funções de janela/junção vêm do módulo do app (fonte única — o
-// teste unitário cobre exatamente estas linhas, não uma cópia do worker).
-// ATENÇÃO: precisam ser atribuídas a um const com o MESMO nome — no build de
-// produção o minificador vira a função numa expressão anônima e o worker
-// chamaria um nome inexistente (ReferenceError).
-const planWindows = ${planWindows.toString()};
-const windowWordsToAbsolute = ${windowWordsToAbsolute.toString()};
-
-// configurações seguras pro Web Worker (evita travamento com multi-threading)
-env.allowLocalModels = false;
-env.useBrowserCache = true;
-if (env.backends && env.backends.onnx && env.backends.onnx.wasm) {
-  env.backends.onnx.wasm.numThreads = 1;
-}
-
-let asrCache = new Map();
-
-// progresso de download REAL: soma os bytes de TODOS os arquivos do modelo
-// (encoder + decoder + tokenizer), cada um com o peso do seu tamanho
-function downloadProgress() {
-  const files = new Map(); // file -> {loaded, total}
-  return (p) => {
-    if (p?.status === "progress" && p.file && p.total) {
-      files.set(p.file, { loaded: p.loaded || 0, total: p.total });
-      let loaded = 0, total = 0;
-      for (const f of files.values()) { loaded += f.loaded; total += f.total; }
-      return total > 0 ? Math.min(0.999, loaded / total) : 0;
-    }
-    return null;
-  };
-}
-
-async function loadAsr(msg, reply) {
-  let asr = asrCache.get(msg.model);
-  if (!asr) {
-    reply({ type: "stage", stage: "download", pct: 0 });
-    const prog = downloadProgress();
-    asr = await pipeline("automatic-speech-recognition", msg.model, {
-      dtype: "q8",
-      device: "wasm",
-      progress_callback: (p) => {
-        if (p?.status === "progress") {
-          const pct = prog(p);
-          if (pct != null) reply({ type: "stage", stage: "download", pct });
-        } else if (p?.status === "ready" || p?.status === "done") {
-          reply({ type: "stage", stage: "prepare", pct: 1 });
-        }
-      },
-    });
-    asrCache.set(msg.model, asr);
-    reply({ type: "asrReady", model: msg.model });
-  } else {
-    reply({ type: "stage", stage: "prepare", pct: 1 });
-  }
-  return asr;
-}
-
-self.onmessage = async (ev) => {
-  const msg = ev.data;
-  const reply = (o) => self.postMessage({ ...o, job: msg.job });
-  try {
-    const asr = await loadAsr(msg, reply);
-
-    if (msg.type === "download") {
-      reply({ type: "done", words: [] });
-      return;
-    }
-    if (msg.type !== "run") return;
-
-    const WIN = 30;
-    const OVERLAP = 0.8;
-    const sr = 16000;
-    const total = msg.pcm.length / sr;
-    // v9.4.3: o plano de janelas e a junção das palavras vêm de
-    // subtitleWindows.ts (injetados aqui) — uma fonte só, coberta por teste.
-    const plan = planWindows(total, WIN, OVERLAP);
-    const n = plan.length;
-    const allWords = [];
-    let lastEnd = 0;
-    for (let w = 0; w < n; w++) {
-      const off = plan[w].off;
-      const len = plan[w].len;
-      const slice = msg.pcm.subarray(Math.round(off * sr), Math.round((off + len) * sr));
-      const basePct = 0.1 + 0.85 * (w / n);
-      const rangePct = 0.85 / n;
-      reply({ type: "windowStart", pct: basePct, range: rangePct, window: w + 1, windows: n });
-      const t0 = performance.now();
-      const out = await asr(slice, {
-        language: msg.lang === "auto" ? null : msg.lang,
-        task: "transcribe",
-        chunk_length_s: 30,
-        stride_length_s: 5,
-        return_timestamps: "word",
-      });
-      const secs = (performance.now() - t0) / 1000;
-      reply({ type: "windowDone", pct: basePct + rangePct, window: w + 1, windows: n, secs });
-      const chunks = out?.chunks ?? [];
-      const winEnd = off + len;
-      const joined = windowWordsToAbsolute(
-        chunks.map((c) => ({ text: c.text ?? "", start: c.timestamp?.[0] ?? null, end: c.timestamp?.[1] ?? null })),
-        off,
-        winEnd,
-        w === n - 1,
-        lastEnd
-      );
-      lastEnd = joined.lastEnd;
-      for (const x of joined.words) allWords.push(x);
-    }
-    reply({ type: "stage", stage: "transcribe", pct: 0.97, window: n, windows: n });
-    reply({ type: "done", words: allWords });
-  } catch (err) {
-    reply({ type: "error", message: String((err && err.message) || err) });
-  }
-};
-`;
-
 /** Fallback SEM worker (navegadores que bloqueiam blob worker): o código antigo,
  *  só que com yield entre etapas. Usado só se o worker não abrir. */
 
@@ -313,8 +190,10 @@ async function transcribeLegacy(
         asr = cached;
         break;
       }
-      const mod = (await dynImport(TRANSFORMERS_URL)) as { pipeline: unknown };
-      const pipeline = mod.pipeline as (t: string, m: string, o?: unknown) => Promise<unknown>;
+      const mod = await import("@huggingface/transformers");
+      const { configureTransformersEnv } = await import("./ortWasm");
+      configureTransformersEnv(mod.env);
+      const pipeline = mod.pipeline as unknown as (t: string, m: string, o?: unknown) => Promise<unknown>;
       asr = (await pipeline("automatic-speech-recognition", id, {
         dtype: "q8",
         device: "wasm",
@@ -331,11 +210,11 @@ async function transcribeLegacy(
   }
   if (!asr) throw lastErr instanceof Error ? lastErr : new Error("Não consegui carregar o modelo de IA");
   onProgress({ stage: "transcribe", pct: 0.2 });
-  const out = (await asr(pcm, { language: lang, task: "transcribe", chunk_length_s: 30, stride_length_s: 5, return_timestamps: "word" })) as AsrResult;
+  const out = (await asr(pcm, { language: lang === "auto" ? null : lang, task: "transcribe", chunk_length_s: 30, stride_length_s: 5, return_timestamps: "word" })) as AsrResult;
   const words = parseWords(out);
   onProgress({ stage: "transcribe", pct: 0.98 });
-  if (words.length) return groupWords(words, Math.max(2, Math.min(6, maxWords)));
-  const out2 = (await asr(pcm, { language: lang, task: "transcribe", chunk_length_s: 30, stride_length_s: 5, return_timestamps: true })) as AsrResult;
+  if (words.length) return groupWords(words, Math.max(1, Math.min(6, maxWords)));
+  const out2 = (await asr(pcm, { language: lang === "auto" ? null : lang, task: "transcribe", chunk_length_s: 30, stride_length_s: 5, return_timestamps: true })) as AsrResult;
   const chunks: AsrChunk[] =
     out2?.chunks && out2.chunks.length ? out2.chunks : out2?.text ? [{ text: out2.text, timestamp: [0, null] }] : [];
   return polish(chunkToSegments(chunks));
@@ -350,6 +229,34 @@ export interface TimelinePcm {
   incomplete: boolean;
   /** motivo legível (qual clipe/what happened) */
   reason?: string;
+}
+
+/**
+ * A-05: o que entra na transcrição é o que se OUVE.
+ * - trecho "só áudio" (videoHidden) ENTRA — ele toca;
+ * - clipe mutado, volume 0 ou faixa mutada SAI;
+ * - havendo voz/vídeo audível, faixas de música/efeitos ficam fora
+ *   (letra de música e efeito sonoro só poluem a legenda) — selecionar
+ *   um clipe dessas faixas explicitamente transcreve ele.
+ * selectedId: escopo "selecionado" (mutado → lista vazia, a UI avisa).
+ */
+export function audibleClipsForTranscription(clips: Clip[], tracks: Track[], selectedId?: string | null): Clip[] {
+  const trackById = new Map(tracks.map((t) => [t.id, t]));
+  const audible = (c: Clip) => {
+    if ((c.kind !== "video" && c.kind !== "audio") || !c.mediaId) return false;
+    if (c.muted || (c.volume ?? 1) <= 0.001) return false;
+    if (trackById.get(c.trackId)?.muted) return false;
+    return true;
+  };
+  if (selectedId) {
+    const sel = clips.find((c) => c.id === selectedId);
+    return sel && audible(sel) ? [sel] : [];
+  }
+  const all = clips.filter(audible).sort((a, b) => a.start - b.start);
+  const isMusicOrSfx = (c: Clip) =>
+    c.kind === "audio" && /efeito|m[uú]sica|trilha|sfx|sound/i.test(trackById.get(c.trackId)?.name ?? "");
+  const hasVoice = all.some((c) => !isMusicOrSfx(c));
+  return hasVoice ? all.filter((c) => !isMusicOrSfx(c)) : all;
 }
 
 /** Renderiza o áudio composto da timeline (todos os clipes em seus devidos pontos e velocidades) a 16 kHz mono */
@@ -369,7 +276,7 @@ export async function extractTimelinePcm16k(
   // nada (era esse o corte das legendas).
   const needByMedia = new Map<string, number>();
   for (const c of targetClips) {
-    if (!c.mediaId || c.muted || c.videoHidden) continue;
+    if (!c.mediaId || c.muted) continue;
     const speed = c.speed || 1;
     const need = Math.max(1, c.inPoint + c.duration * speed);
     needByMedia.set(c.mediaId, Math.max(needByMedia.get(c.mediaId) ?? 0, need));
@@ -380,7 +287,7 @@ export async function extractTimelinePcm16k(
   let incomplete = false;
   let reason: string | undefined;
   for (const c of targetClips) {
-    if (!c.mediaId || c.muted || c.videoHidden) continue;
+    if (!c.mediaId || c.muted) continue;
     if (!audioBufferCache.has(c.mediaId)) {
       const blob = registry.getBlob(c.mediaId);
       if (blob) {
@@ -407,7 +314,7 @@ export async function extractTimelinePcm16k(
   }
 
   for (const c of targetClips) {
-    if (!c.mediaId || c.muted || c.videoHidden) continue;
+    if (!c.mediaId || c.muted) continue;
     const buf = audioBufferCache.get(c.mediaId);
     if (!buf) {
       incomplete = true;
@@ -419,13 +326,22 @@ export async function extractTimelinePcm16k(
     src.buffer = buf;
     const speed = c.speed || 1;
     src.playbackRate.value = speed;
+    const playDuration = Math.min(c.duration, Math.max(0, buf.duration - c.inPoint) / speed);
 
     const gainNode = off.createGain();
-    gainNode.gain.value = c.volume ?? 1;
+    // A-05: transcreve o que se OUVE — volume e fades entram no mix
+    const vol = c.volume ?? 1;
+    const t0 = c.start;
+    const t1 = c.start + playDuration;
+    gainNode.gain.setValueAtTime(c.fadeIn > 0 ? 0 : vol, t0);
+    if (c.fadeIn > 0) gainNode.gain.linearRampToValueAtTime(vol, Math.min(t1, t0 + c.fadeIn));
+    if (c.fadeOut > 0 && t1 - c.fadeOut > t0) {
+      gainNode.gain.setValueAtTime(vol, Math.max(t0, t1 - c.fadeOut));
+      gainNode.gain.linearRampToValueAtTime(0, t1);
+    }
     src.connect(gainNode);
     gainNode.connect(off.destination);
 
-    const playDuration = Math.min(c.duration, Math.max(0, buf.duration - c.inPoint) / speed);
     if (playDuration > 0.05) {
       src.start(c.start, Math.max(0, c.inPoint), playDuration * speed);
     }
@@ -528,7 +444,7 @@ async function transcribeInWorkerOnce(
     });
     onProgress({ stage: "transcribe", pct: 0.98, perWinSec: est.perWinSec });
     if (!words.length) return [];
-    return groupWords(words, Math.max(2, Math.min(6, maxWords)));
+    return groupWords(words, Math.max(1, Math.min(6, maxWords)));
   } finally {
     est.stop();
     pendingCancel = null;
@@ -682,8 +598,10 @@ function parseWords(out: AsrResult): RawWord[] {
   return words;
 }
 
-/** Agrupa palavras em caixinhas de legenda (2–4 palavras, corta em pontuação e pausas). */
-function groupWords(words: RawWord[], maxWords = 4): SubSegment[] {
+/** Agrupa palavras em caixinhas de legenda (corta em pontuação e pausas).
+ *  M-09: a decisão de fechar considera a palavra QUE VAI ENTRAR (duração e
+ *  caracteres incluindo ela), não a caixinha de antes. */
+export function groupWords(words: RawWord[], maxWords = 4): SubSegment[] {
   const segs: SubSegment[] = [];
   let cur: RawWord[] = [];
   const flush = () => {
@@ -701,13 +619,17 @@ function groupWords(words: RawWord[], maxWords = 4): SubSegment[] {
   for (let i = 0; i < words.length; i++) {
     const w = words[i];
     // pausa natural da fala antes desta palavra → fecha a caixinha anterior
-    if (cur.length >= 2 && w.s - cur[cur.length - 1].e > 0.42) flush();
-    const dur = cur.length ? w.e - cur[0].s : 0;
-    const chars = cur.reduce((a, x) => a + x.w.length, 0) + w.w.length;
+    if (cur.length >= 1 && w.s - cur[cur.length - 1].e > 0.42 && cur.length >= Math.min(2, maxWords)) flush();
+    // M-09: se incluir esta palavra estoura duração/caracteres, fecha ANTES
+    if (cur.length) {
+      const durWith = w.e - cur[0].s;
+      const charsWith = cur.reduce((a, x) => a + x.w.length + 1, 0) + w.w.length;
+      if (durWith > 1.8 || charsWith > 40) flush();
+    }
     cur.push(w);
     const endsSentence = /[.!?…]$/.test(w.w);
     const commaBreak = /[,]$/.test(w.w) && cur.length >= 3;
-    if (endsSentence || commaBreak || cur.length >= maxWords || dur >= 1.8 || chars >= 40) flush();
+    if (endsSentence || commaBreak || cur.length >= maxWords) flush();
   }
   flush();
   return polish(segs);
@@ -737,7 +659,7 @@ export function estimateWords(text: string, start: number, end: number): Karaoke
   const ws = text.split(/\s+/).filter(Boolean);
   if (!ws.length) return [];
   const totalChars = ws.reduce((a, w) => a + w.length + 1, 0);
-  const dur = Math.max(0.4, end - start);
+  const dur = Math.max(0.05, end - start); // M-09: palavra nunca além do segmento
   let t = start;
   return ws.map((w) => {
     const d = ((w.length + 1) / totalChars) * dur;

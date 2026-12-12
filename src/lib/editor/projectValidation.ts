@@ -1,0 +1,238 @@
+// GalaxyCut — validação de snapshot de projeto (Fase 1, A-12).
+// Fronteira única pra tudo que entra/sai da persistência: localStorage,
+// disco (desktop), backup exportado/importado e loadSnapshot. Antes, cada
+// caminho aceitava o JSON como estava e o erro aparecia longe da causa
+// (crash/NaN no render). Agora: esquema/versão/tipos conferidos aqui, com
+// erro nomeando o campo — e quem chama decide sem corromper o projeto atual.
+import type { Clip, MediaFolder, MediaMeta, ProjectMeta, Track } from "./types";
+
+/** versão do formato de snapshot gravado a partir da Fase 1.
+ *  Snapshots antigos (sem o campo) são a "versão 0" e continuam aceitos
+ *  se a forma estiver íntegra; versão maior que a conhecida é recusada
+ *  (app velho não deve abrir formato novo fingindo que entendeu). */
+export const SNAPSHOT_VERSION = 1;
+
+export interface ValidSnapshot {
+  version: number;
+  project: ProjectMeta;
+  tracks: Track[];
+  clips: Clip[];
+  media: MediaMeta[];
+  folders: MediaFolder[];
+}
+
+export type ValidationResult =
+  | { ok: true; snapshot: ValidSnapshot }
+  | { ok: false; errors: string[] };
+
+const MAX_TRACKS = 256;
+const MAX_CLIPS = 10000;
+const MAX_MEDIA = 10000;
+const CLIP_KINDS = new Set(["video", "image", "audio", "text"]);
+const TRACK_KINDS = new Set(["video", "audio", "text"]);
+const MEDIA_KINDS = new Set(["video", "image", "audio"]);
+
+function isObj(v: unknown): v is Record<string, unknown> {
+  return typeof v === "object" && v !== null && !Array.isArray(v);
+}
+function isFiniteNum(v: unknown): v is number {
+  return typeof v === "number" && Number.isFinite(v);
+}
+function isNonEmptyStr(v: unknown): v is string {
+  return typeof v === "string" && v.length > 0;
+}
+
+/**
+ * Valida a forma de um snapshot. Não saneia em silêncio: ou está íntegro
+ * (devolve o snapshot normalizado só com defaults de campos opcionais
+ * ausentes) ou devolve TODOS os problemas encontrados, com caminho.
+ */
+export function validateProjectSnapshot(raw: unknown): ValidationResult {
+  const errors: string[] = [];
+  if (!isObj(raw)) return { ok: false, errors: ["snapshot: esperado objeto"] };
+
+  // versão: ausente = legado (0); presente precisa ser inteiro conhecido
+  let version = 0;
+  if (raw.version !== undefined) {
+    if (!isFiniteNum(raw.version) || !Number.isInteger(raw.version) || raw.version < 0) {
+      errors.push("version: esperado inteiro >= 0");
+    } else if (raw.version > SNAPSHOT_VERSION) {
+      errors.push(`version: formato v${raw.version} é mais novo que o suportado (v${SNAPSHOT_VERSION})`);
+    } else {
+      version = raw.version;
+    }
+  }
+
+  // projeto
+  const p = raw.project;
+  if (!isObj(p)) {
+    errors.push("project: esperado objeto");
+  } else {
+    if (typeof p.name !== "string") errors.push("project.name: esperado texto");
+    if (!isFiniteNum(p.width) || p.width < 16 || p.width > 8192) errors.push("project.width: esperado número entre 16 e 8192");
+    if (!isFiniteNum(p.height) || p.height < 16 || p.height > 8192) errors.push("project.height: esperado número entre 16 e 8192");
+    if (!isFiniteNum(p.fps) || p.fps < 1 || p.fps > 240) errors.push("project.fps: esperado número entre 1 e 240");
+  }
+
+  // faixas
+  const trackIds = new Set<string>();
+  if (!Array.isArray(raw.tracks)) {
+    errors.push("tracks: esperado lista");
+  } else {
+    if (raw.tracks.length > MAX_TRACKS) errors.push(`tracks: mais de ${MAX_TRACKS} faixas`);
+    raw.tracks.forEach((tk, i) => {
+      if (!isObj(tk)) return errors.push(`tracks[${i}]: esperado objeto`);
+      if (!isNonEmptyStr(tk.id)) errors.push(`tracks[${i}].id: esperado texto`);
+      else if (trackIds.has(tk.id)) errors.push(`tracks[${i}].id: duplicado (${tk.id})`);
+      else trackIds.add(tk.id);
+      if (!TRACK_KINDS.has(tk.kind as string)) errors.push(`tracks[${i}].kind: esperado video|audio|text`);
+      if (typeof tk.name !== "string") errors.push(`tracks[${i}].name: esperado texto`);
+      if (tk.muted !== undefined && typeof tk.muted !== "boolean") errors.push(`tracks[${i}].muted: esperado booleano`);
+      if (tk.hidden !== undefined && typeof tk.hidden !== "boolean") errors.push(`tracks[${i}].hidden: esperado booleano`);
+    });
+  }
+
+  // mídias (metadados; o arquivo em si vive no IndexedDB/disco)
+  const mediaIds = new Set<string>();
+  if (!Array.isArray(raw.media)) {
+    errors.push("media: esperado lista");
+  } else {
+    if (raw.media.length > MAX_MEDIA) errors.push(`media: mais de ${MAX_MEDIA} mídias`);
+    raw.media.forEach((m, i) => {
+      if (!isObj(m)) return errors.push(`media[${i}]: esperado objeto`);
+      if (!isNonEmptyStr(m.id)) errors.push(`media[${i}].id: esperado texto`);
+      else if (mediaIds.has(m.id)) errors.push(`media[${i}].id: duplicado (${m.id})`);
+      else mediaIds.add(m.id);
+      if (typeof m.name !== "string") errors.push(`media[${i}].name: esperado texto`);
+      if (!MEDIA_KINDS.has(m.kind as string)) errors.push(`media[${i}].kind: esperado video|image|audio`);
+      if (!isFiniteNum(m.duration) || m.duration < 0) errors.push(`media[${i}].duration: esperado número >= 0`);
+      if (!isFiniteNum(m.width) || m.width < 0) errors.push(`media[${i}].width: esperado número >= 0`);
+      if (!isFiniteNum(m.height) || m.height < 0) errors.push(`media[${i}].height: esperado número >= 0`);
+      if (m.peaks !== undefined && (!Array.isArray(m.peaks) || m.peaks.some((x) => !isFiniteNum(x))))
+        errors.push(`media[${i}].peaks: esperado lista de números`);
+      if (m.thumbnail !== undefined && typeof m.thumbnail !== "string") errors.push(`media[${i}].thumbnail: esperado texto`);
+      if (m.missing !== undefined && typeof m.missing !== "boolean") errors.push(`media[${i}].missing: esperado booleano`);
+    });
+  }
+
+  // clipes
+  if (!Array.isArray(raw.clips)) {
+    errors.push("clips: esperado lista");
+  } else {
+    if (raw.clips.length > MAX_CLIPS) errors.push(`clips: mais de ${MAX_CLIPS} clipes`);
+    const clipIds = new Set<string>();
+    raw.clips.forEach((c, i) => {
+      if (!isObj(c)) return errors.push(`clips[${i}]: esperado objeto`);
+      if (!isNonEmptyStr(c.id)) errors.push(`clips[${i}].id: esperado texto`);
+      else if (clipIds.has(c.id)) errors.push(`clips[${i}].id: duplicado (${c.id})`);
+      else clipIds.add(c.id);
+      if (!CLIP_KINDS.has(c.kind as string)) errors.push(`clips[${i}].kind: esperado video|image|audio|text`);
+      if (!isNonEmptyStr(c.trackId)) errors.push(`clips[${i}].trackId: esperado texto`);
+      else if (trackIds.size && !trackIds.has(c.trackId)) errors.push(`clips[${i}].trackId: faixa desconhecida (${c.trackId})`);
+      if (!isFiniteNum(c.start) || c.start < 0) errors.push(`clips[${i}].start: esperado número >= 0`);
+      if (!isFiniteNum(c.duration) || c.duration <= 0) errors.push(`clips[${i}].duration: esperado número > 0`);
+      if (c.inPoint !== undefined && (!isFiniteNum(c.inPoint) || c.inPoint < 0)) errors.push(`clips[${i}].inPoint: esperado número >= 0`);
+      if (c.outPoint !== undefined && (!isFiniteNum(c.outPoint) || c.outPoint < 0)) errors.push(`clips[${i}].outPoint: esperado número >= 0`);
+      if (
+        isFiniteNum(c.inPoint) && isFiniteNum(c.outPoint) && c.outPoint > 0 && c.outPoint < c.inPoint
+      )
+        errors.push(`clips[${i}].outPoint: menor que inPoint`);
+      // clipe de mídia apontando pra metadado que não existe = órfão (C-04):
+      // recusa aqui em vez de desenhar placeholder silencioso depois.
+      if (c.kind !== "text" && c.mediaId !== undefined) {
+        if (!isNonEmptyStr(c.mediaId)) errors.push(`clips[${i}].mediaId: esperado texto`);
+        else if (mediaIds.size && !mediaIds.has(c.mediaId)) errors.push(`clips[${i}].mediaId: mídia desconhecida (${c.mediaId})`);
+        else if (!mediaIds.size) errors.push(`clips[${i}].mediaId: mídia desconhecida (${c.mediaId})`);
+      }
+      // campos numéricos opcionais: se vieram, precisam ser números de verdade
+      for (const f of ["x", "y", "scale", "rotation", "opacity", "speed", "fadeIn", "fadeOut", "volume"] as const) {
+        if (c[f] !== undefined && !isFiniteNum(c[f])) errors.push(`clips[${i}].${f}: esperado número`);
+      }
+      if (c.text !== undefined && !isObj(c.text)) errors.push(`clips[${i}].text: esperado objeto`);
+      if (c.keyframes !== undefined && !Array.isArray(c.keyframes)) errors.push(`clips[${i}].keyframes: esperado lista`);
+      if (c.effects !== undefined && !Array.isArray(c.effects)) errors.push(`clips[${i}].effects: esperado lista`);
+    });
+  }
+
+  // pastas (opcional)
+  if (raw.folders !== undefined) {
+    if (!Array.isArray(raw.folders)) errors.push("folders: esperado lista");
+    else
+      raw.folders.forEach((f, i) => {
+        if (!isObj(f) || !isNonEmptyStr(f.id) || typeof f.name !== "string")
+          errors.push(`folders[${i}]: esperado {id, name}`);
+      });
+  }
+
+  if (errors.length) return { ok: false, errors };
+  const snap = raw as unknown as ValidSnapshot;
+  return {
+    ok: true,
+    snapshot: {
+      version,
+      project: snap.project,
+      tracks: snap.tracks.map((tk) => ({ ...tk, muted: tk.muted ?? false, hidden: tk.hidden ?? false })),
+      clips: snap.clips,
+      media: snap.media,
+      folders: snap.folders ?? [],
+    },
+  };
+}
+
+// ---------- backup exportável (caminho de recuperação do C-03) ----------
+
+export interface ProjectBackup {
+  app: "galaxycut";
+  kind: "project-backup";
+  version: number;
+  exportedAt: number;
+  /** os ARQUIVOS de mídia não vão no backup (só estrutura/clipes/metadados);
+   *  eles continuam no IndexedDB/disco e são revinculados pelo id. */
+  snapshot: ValidSnapshot;
+}
+
+export function buildProjectBackup(snap: {
+  project: ProjectMeta;
+  tracks: Track[];
+  clips: Clip[];
+  media: MediaMeta[];
+  folders?: MediaFolder[];
+}): ProjectBackup {
+  return {
+    app: "galaxycut",
+    kind: "project-backup",
+    version: SNAPSHOT_VERSION,
+    exportedAt: Date.now(),
+    snapshot: {
+      version: SNAPSHOT_VERSION,
+      project: snap.project,
+      tracks: snap.tracks,
+      clips: snap.clips,
+      // peaks/miniatura são regeneráveis e pesam — fora do backup
+      media: snap.media.map((m) => ({ ...m, peaks: undefined, thumbnail: undefined })),
+      folders: snap.folders ?? [],
+    },
+  };
+}
+
+export type BackupParseResult =
+  | { ok: true; snapshot: ValidSnapshot }
+  | { ok: false; errors: string[] };
+
+/** Lê um backup exportado (ou um snapshot cru) validando antes de entregar. */
+export function parseProjectBackup(text: string): BackupParseResult {
+  let raw: unknown;
+  try {
+    raw = JSON.parse(text);
+  } catch {
+    return { ok: false, errors: ["arquivo: não é JSON válido"] };
+  }
+  if (isObj(raw) && raw.kind === "project-backup") {
+    if (raw.app !== "galaxycut") return { ok: false, errors: ["app: backup de outro aplicativo"] };
+    if (isFiniteNum(raw.version) && raw.version > SNAPSHOT_VERSION)
+      return { ok: false, errors: [`version: backup v${raw.version} é mais novo que o suportado (v${SNAPSHOT_VERSION})`] };
+    return validateProjectSnapshot(raw.snapshot);
+  }
+  // snapshot cru (ex.: projeto.json do disco) também passa pela mesma porta
+  return validateProjectSnapshot(raw);
+}

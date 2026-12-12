@@ -15,7 +15,7 @@ import { useProject, usePlayback, findFreeSlot } from "@/lib/editor/store";
 import { useSettings, PLAYHEAD_MODES, PlayheadMode } from "@/lib/editor/settings";
 import { useComboLabel } from "@/lib/editor/shortcuts";
 import { engine } from "@/lib/editor/playback";
-import { Clip, Track, TRANSITIONS, TransitionType, aspectDiff, clipEnd, DEFAULT_AUDIO_FILTERS } from "@/lib/editor/types";
+import { Clip, Track, TRANSITIONS, TransitionType, aspectDiff, clipEnd, DEFAULT_AUDIO_FILTERS, retimeClipContent, sliceClip } from "@/lib/editor/types";
 import { toast } from "sonner";
 import { registry } from "@/lib/editor/media";
 import { gcDrag } from "@/lib/editor/dnd";
@@ -31,7 +31,7 @@ import {
   Eye, EyeOff, VolumeX, Volume2, Type as TypeIcon, Film, ImageIcon, Music2, TriangleAlert,
   ArrowUpDown, Plus, Scissors as ScissorsIcon, ClipboardPaste, AudioLines, ArrowRightFromLine,
   AudioWaveform, UnfoldHorizontal, ArrowLeftToLine, AudioLines as AudioLinesIcon, Wand2, Eraser,
-  Combine, ListChecks, X, MonitorPlay, Sparkles,
+  Combine, ListChecks, X, MonitorPlay, Sparkles, MoreHorizontal,
 } from "lucide-react";
 
 const HEADER_W = 128;
@@ -158,12 +158,27 @@ function startClipDrag(
         0
       );
       const snappedL = snapInfoLive(ns, clip.id, zoom);
-      ns = snappedL.t;
-      setSnapX(snappedL.hit ? ns * zoom : null);
+      // M-03: snap DENTRO dos limites — re-clampa depois (vizinho, fonte,
+      // mínimo de 0,1s e inPoint ≥ 0 valem mesmo com ímã)
+      ns = Math.max(
+        Math.min(snappedL.t, orig.start + orig.duration - 0.1),
+        0,
+        ...pbs.clips
+          .filter((c) => c.trackId === orig.trackId && c.id !== clip.id && clipEnd(c) <= orig.start + 0.001)
+          .map(clipEnd)
+      );
+      if (clip.kind === "video" || clip.kind === "audio") ns = Math.max(ns, orig.start - orig.inPoint / (clip.speed || 1));
+      setSnapX(snappedL.hit && Math.abs(ns - snappedL.t) < 0.001 ? ns * zoom : null);
       const d = ns - orig.start;
       useProject.getState().updateClip(
         clip.id,
-        { start: ns, duration: orig.duration - d, inPoint: Math.max(0, orig.inPoint + d * (clip.speed || 1)) },
+        {
+          start: ns,
+          duration: orig.duration - d,
+          inPoint: Math.max(0, orig.inPoint + d * (clip.speed || 1)),
+          outPoint: orig.inPoint + orig.duration * (clip.speed || 1),
+          ...retimeClipContent(clip, d),
+        },
         { history: false }
       );
     } else {
@@ -178,11 +193,22 @@ function startClipDrag(
       );
       ne = Math.min(ne, nextStart);
       const snappedR = snapInfoLive(ne, clip.id, zoom);
-      ne = snappedR.t;
-      setSnapX(snappedR.hit ? ne * zoom : null);
+      // M-03: snap dentro dos limites (vizinho/fonte/mínimo)
+      ne = Math.max(orig.start + 0.1, Math.min(snappedR.t, nextStart));
+      if (clip.kind === "video" || clip.kind === "audio") ne = Math.min(ne, orig.start + (srcDur - orig.inPoint) / (clip.speed || 1));
+      setSnapX(snappedR.hit && Math.abs(ne - snappedR.t) < 0.001 ? ne * zoom : null);
+      const sliced = sliceClip(clip, 0, ne - orig.start);
       useProject.getState().updateClip(
         clip.id,
-        { duration: ne - orig.start, outPoint: Math.max(0, orig.inPoint + (ne - orig.start) * (clip.speed || 1)) },
+        {
+          duration: ne - orig.start,
+          outPoint: Math.max(0, orig.inPoint + (ne - orig.start) * (clip.speed || 1)),
+          keyframes: sliced.keyframes,
+          effects: sliced.effects,
+          text: sliced.text,
+          fadeOut: sliced.fadeOut,
+          animation: sliced.animation,
+        },
         { history: false }
       );
     }
@@ -1567,18 +1593,66 @@ const ClipBlock = memo(function ClipBlock({ clip, zoom, selected, missing, showW
         role="button"
         tabIndex={0}
         aria-label={tr("cm.clipLabel", { kind: clip.kind, s: Math.round(clip.duration * 10) / 10 })}
+        onKeyDown={(e) => {
+          // B-08: teclado de verdade — Enter/Espaço seleciona, setas movem
+          const st = useProject.getState();
+          if (e.key === "Enter" || e.key === " ") {
+            e.preventDefault();
+            st.select(clip.id);
+          } else if (e.key === "ContextMenu" || (e.shiftKey && e.key === "F10")) {
+            // acessibilidade: menu do clipe sem mouse
+            e.preventDefault();
+            st.select(clip.id);
+            const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
+            e.currentTarget.dispatchEvent(
+              new MouseEvent("contextmenu", { bubbles: true, clientX: r.left + 8, clientY: r.bottom + 4 })
+            );
+          } else if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
+            e.preventDefault();
+            e.stopPropagation();
+            const step = (e.shiftKey ? 1 : 0.1) * (e.key === "ArrowLeft" ? -1 : 1);
+            st.pushHistory();
+            st.moveClipLive(clip.id, Math.max(0, clip.start + step), clip.trackId);
+          }
+        }}
       >
         <ClipContent clip={clip} zoom={zoom} media={media} missing={missing} showWave={showWave} hasTrans={hasTrans} />
+        {/* Fase 3: ⋯ VISÍVEL — ninguém precisa adivinhar o botão direito.
+            Abre o mesmo menu do contextmenu, ancorado no botão. */}
+        {w >= 40 && (
+          <button
+            type="button"
+            aria-label={tr("cp.clipMenu")}
+            title={tr("cp.clipMenu")}
+            className={`absolute right-0.5 top-0.5 z-20 flex h-6 w-6 items-center justify-center rounded-md bg-black/55 text-zinc-100 transition-opacity hover:bg-black/80 focus-visible:opacity-100 ${
+              selected ? "opacity-100" : "opacity-60 group-hover:opacity-100"
+            }`}
+            onPointerDown={(e) => e.stopPropagation()}
+            onDoubleClick={(e) => e.stopPropagation()}
+            onClick={(e) => {
+              e.stopPropagation();
+              useProject.getState().select(clip.id);
+              const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
+              e.currentTarget.dispatchEvent(
+                new MouseEvent("contextmenu", { bubbles: true, clientX: r.right - 218, clientY: r.bottom + 4 })
+              );
+            }}
+          >
+            <MoreHorizontal className="h-4 w-4" aria-hidden />
+          </button>
+        )}
         {/* alças de trim */}
         <div
           className="absolute inset-y-0 left-0 z-10 w-2 cursor-ew-resize bg-white/0 transition group-hover:bg-white/25"
           onPointerDown={(e) => onDown(e, clip, "left")}
           title={tr("cm.trimLeft")}
+          aria-label={tr("cm.trimLeft")}
         />
         <div
           className="absolute inset-y-0 right-0 z-10 w-2 cursor-ew-resize bg-white/0 transition group-hover:bg-white/25"
           onPointerDown={(e) => onDown(e, clip, "right")}
           title={tr("cm.trimRight")}
+          aria-label={tr("cm.trimRight")}
         />
       </div>
     </FloatMenu>

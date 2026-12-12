@@ -9,15 +9,35 @@ import { registry } from "./media";
 import { audioEngine } from "./audio";
 import { drawFrame, MediaStatus } from "./render";
 import { Clip, clipEnd, fadeEnvelope, type Track } from "./types";
-import type { PlayheadMode } from "./settings";
+import { useSettings, type PlayheadMode, type PreviewQuality } from "./settings";
 import { toast } from "sonner";
 import { t } from "./i18n";
+import { nextShuttleRate } from "./shuttle";
 
 type MediaEl = HTMLVideoElement | HTMLAudioElement | HTMLImageElement;
 
 /** chave do elemento: `${clipKind}:${mediaId}` (+ "#n" quando o mesmo arquivo é usado 2× ao mesmo tempo) */
 function elKeyOf(kind: string, mediaId: string, n = 0): string {
   return `${kind}:${mediaId}${n ? `#${n}` : ""}`;
+}
+
+/** P-02: teto de elementos de mídia vivos (decodificando) ao mesmo tempo.
+ *  Projeto com 50 vídeos não cria 50 decodificadores — só o que está
+ *  perto da seta; o resto nasce quando a seta chega perto. */
+export const MAX_LIVE_ELEMENTS = 16;
+
+/**
+ * P-03: escala do preview. "auto" desce (1 → ½ → ¼) quando o tempo médio
+ * de frame passa de ~26ms e sobe de volta com folga (<12ms), com zona
+ * morta no meio pra não oscilar. Qualidade fixa manda direto.
+ */
+export function previewScaleFor(quality: PreviewQuality, frameMsAvg: number, current: number): number {
+  if (quality === "full") return 1;
+  if (quality === "half") return 0.5;
+  if (quality === "quarter") return 0.25;
+  if (frameMsAvg > 26) return current > 0.5 ? 0.5 : 0.25;
+  if (frameMsAvg < 12) return current < 0.5 ? 0.5 : 1;
+  return current;
 }
 
 class PlaybackEngine {
@@ -48,6 +68,11 @@ class PlaybackEngine {
   private activatedAt = new WeakMap<HTMLMediaElement, number>();
   private raf = 0;
   private dirty = true;
+  // P-03: tempo médio de frame (EMA) + escala adaptativa atual do preview
+  private frameMsAvg = 16;
+  private previewScale = 1;
+  private lastScaleChangeAt = 0;
+  private lastEvictAt = 0;
   private disposed = false;
   /** deu play com mídia ainda carregando? segura e toca sozinho quando 100% chegar */
   private pendingPlay = false;
@@ -60,6 +85,8 @@ class PlaybackEngine {
   private clockStart = 0; // playhead no último anchor
   private stallSince = 0; // performance.now() desde quando a mídia está travada (0 = solta)
   private stallReleased = false; // v9.4.1: válvula da trava atual já abriu (não re-congela)
+  /** Fase 3: taxa do shuttle J/K/L (1 = normal, <0 = ré em scrub) */
+  private shuttleRate = 1;
 
   /** ancora o relógio interno num instante T (chamado no play/seek/sync) */
   private anchorClock(t: number, now: number) {
@@ -187,13 +214,16 @@ class PlaybackEngine {
       if (this.disposed) return;
       const pb = usePlayback.getState();
       if (pb.playing) {
-        const wallT = this.clockStart + (now - this.clockT0) / 1000;
+        const wallT = this.clockStart + ((now - this.clockT0) / 1000) * this.shuttleRate;
 
         // líder = primeiro elemento de vídeo/áudio ativo tocando com dados
         // (é ele quem sintoniza o relógio no hardware de som)
         let leaderEl: HTMLMediaElement | null = null;
         let leaderT = 0;
         let anyMediaActive = false;
+        // shuttle ≠1×: relógio puro (o servo de taxa arrasta os elementos);
+        // lógica de líder/buffering é calibrada pra 1× e brigaria com a taxa
+        const shuttle = this.shuttleRate !== 1;
         const active = this.activeClips(pb.playhead);
         for (const clip of active) {
           if (clip.kind !== "video" && clip.kind !== "audio") continue;
@@ -213,7 +243,11 @@ class PlaybackEngine {
 
         let nextT = wallT;
         const dev = leaderEl ? leaderT - wallT : 0; // desvio do líder vs relógio
-        if (leaderEl && dev <= 0.5 && dev >= -0.2) {
+        if (shuttle) {
+          this.stallSince = 0;
+          this.stallReleased = false;
+          nextT = wallT;
+        } else if (leaderEl && dev <= 0.5 && dev >= -0.2) {
           // v9.4.3: o RELÓGIO É O TEMPO REAL (monotônico). O líder não é mais
           // o dono do relógio a cada quadro — antes ele re-ancorava TODO frame
           // e a seta herdava a quantização do currentTime (degraus de ~33ms) e
@@ -296,16 +330,19 @@ class PlaybackEngine {
         }
 
         const dur = pb.duration;
-        if (nextT >= dur && dur > 0) {
+        if (nextT >= dur && dur > 0 && this.shuttleRate > 0) {
           // acabou o conteúdo visível/audível → a seta PARA aqui
           usePlayback.getState().setPlayhead(dur);
           this.pause();
+        } else if (nextT <= 0 && this.shuttleRate < 0) {
+          usePlayback.getState().setPlayhead(0);
+          this.pause();
         } else {
-          // v9.4.3: durante o play a seta NUNCA anda pra trás. O clamp fica
-          // AQUI (e não no store) porque o store também é usado pelo SCRUB do
-          // usuário — lá o dono precisa poder voltar para trás.
-          if (nextT < pb.playhead) nextT = pb.playhead;
-          usePlayback.getState().setPlayhead(nextT);
+          // v9.4.3: durante o play a seta NUNCA anda pra trás (só na ré do
+          // shuttle ela volta de propósito). O clamp fica AQUI (e não no
+          // store) porque o store também é usado pelo SCRUB do usuário.
+          if (this.shuttleRate > 0 && nextT < pb.playhead) nextT = pb.playhead;
+          usePlayback.getState().setPlayhead(Math.max(0, nextT));
         }
       }
       const cur = usePlayback.getState();
@@ -314,6 +351,10 @@ class PlaybackEngine {
       if (this.pendingPlay && !cur.playing && this.allMediaReady()) {
         this.pendingPlay = false;
         this.play();
+      }
+      if (now - this.lastEvictAt > 2000) {
+        this.lastEvictAt = now;
+        this.evictFarElements(cur.playhead);
       }
       if (cur.playing || this.dirty) {
         this.syncMedia(cur.playhead, cur.playing);
@@ -469,6 +510,31 @@ class PlaybackEngine {
     return el;
   }
 
+  /** P-02: libera decodificadores longe da seta quando passa do teto. */
+  private evictFarElements(t: number) {
+    if (this.elements.size <= MAX_LIVE_ELEMENTS) return;
+    const { clips } = useProject.getState();
+    const nearMedia = new Set<string>();
+    for (const c of clips) {
+      if (c.mediaId && c.start <= t + 15 && clipEnd(c) >= t - 10) nearMedia.add(c.mediaId);
+    }
+    for (const [key, meta] of [...this.elMeta]) {
+      if (this.elements.size <= MAX_LIVE_ELEMENTS) break;
+      if (nearMedia.has(meta.mediaId)) continue;
+      if (this.claims.has(key)) continue;
+      const el = this.elements.get(key);
+      if (el instanceof HTMLMediaElement) {
+        el.pause();
+        el.removeAttribute("src");
+        el.load();
+      }
+      this.elements.delete(key);
+      this.elMeta.delete(key);
+      audioEngine.dropClip(key);
+      this.lastAttach.delete(key);
+    }
+  }
+
   private syncPool() {
     const { clips, media } = useProject.getState();
     const liveClipIds = new Set(clips.map((c) => c.id));
@@ -506,9 +572,17 @@ class PlaybackEngine {
       }
     }
     // garante 1 elemento por (tipo de clipe + mídia) — compartilhado entre os pedaços
+    // P-02: com muita mídia no projeto, só cria elemento pro que está perto
+    // da seta (o syncMedia cria o ativo sob demanda de qualquer forma)
+    const playhead = usePlayback.getState().playhead;
+    const distinctMedia = new Set(clips.filter((c) => c.mediaId).map((c) => c.mediaId)).size;
     for (const c of clips) {
       if (c.kind === "text" || !c.mediaId) continue;
       if (!registry.hasBlob(c.mediaId)) continue;
+      if (distinctMedia > MAX_LIVE_ELEMENTS && (c.start > playhead + 15 || clipEnd(c) < playhead - 10)) {
+        if (!this.bindings.has(c.id)) this.bindings.set(c.id, elKeyOf(c.kind, c.mediaId));
+        continue;
+      }
       const el = this.getOrCreateEl(c.kind === "video" ? "video" : c.kind === "audio" ? "audio" : "image", c.mediaId);
       // reimportou o arquivo? o src do elemento troca pro blob novo
       const url = registry.getUrl(c.mediaId);
@@ -655,9 +729,14 @@ class PlaybackEngine {
       const clip = byId.get(ownerId);
       if (!clip) continue;
       const expected = clip.inPoint + (t - clip.start) * (clip.speed || 1);
-      const targetSpeed = Math.max(0.0625, Math.min(16, clip.speed || 1));
+      // shuttle: elemento acompanha a taxa (ré não existe em HTMLMediaElement:
+      // pausa e busca em passos curtos — scrub visual, sem som)
+      const targetSpeed = Math.max(0.0625, Math.min(16, (clip.speed || 1) * Math.max(0.0625, this.shuttleRate)));
 
-      if (playing) {
+      if (playing && this.shuttleRate < 0) {
+        if (!el.paused) el.pause();
+        if (Math.abs(el.currentTime - expected) > 0.04) this.seekEl(el, expected, 110);
+      } else if (playing) {
         if (el.paused) {
           // ATIVAÇÃO: posiciona UMA vez (com cooldown — nunca em storm) e toca
           this.seekEl(el, expected);
@@ -736,7 +815,9 @@ class PlaybackEngine {
       const fade = isActive ? fadeEnvelope(c, t) : 0;
       // v9.2: masterVolume (player de link compartilhado) multiplica tudo
       const master = this.masterMuted ? 0 : this.masterVol;
-      const eff = c.muted || track?.muted ? 0 : c.volume * fade * master;
+      // shuttle: ré e >2× sem som (ininteligível e estoura o ouvido)
+      const shuttleMute = this.shuttleRate < 0 || this.shuttleRate > 2;
+      const eff = c.muted || track?.muted || shuttleMute ? 0 : c.volume * fade * master;
 
       // v9.4.1 CORREÇÃO DO MUDO PERSISTENTE: capturar um elemento no WebAudio
       // (createMediaElementSource) é IRREVERSÍVEL — a partir daí o áudio dele
@@ -746,7 +827,9 @@ class PlaybackEngine {
       // silenciava PARA SEMPRE, mesmo voltando pro "Original". Agora:
       // elemento capturado OU com efeito → SEMPRE pela cadeia, sempre com o
       // ganho REAL do clipe do momento (cadeia transparente = ganho puro).
-      const needsDsp = !!c.enhance || !!(c.audioFilters && c.audioFilters.enabled) || !!c.voiceFx;
+      // M-08: volume acima de 100% só soa pela cadeia (o nativo capa em 1)
+      // — prévia e exportação concordam até 200%
+      const needsDsp = !!c.enhance || !!(c.audioFilters && c.audioFilters.enabled) || !!c.voiceFx || c.volume > 1;
       if (needsDsp || audioEngine.isLinked(el)) {
         if (this.lastAttach.get(key) !== el) {
           audioEngine.attach(key, el);
@@ -801,11 +884,23 @@ class PlaybackEngine {
   // ---------- render ----------
   renderPreview(t: number) {
     if (!this.canvas || !this.ctx) return;
+    const frameStart = performance.now();
     const { project, tracks, clips } = useProject.getState();
     const cv = this.canvas;
-    const dpr = Math.min(2, window.devicePixelRatio || 1);
-    const w = Math.max(1, Math.round(cv.clientWidth * dpr));
-    const h = Math.max(1, Math.round(cv.clientHeight * dpr));
+    // P-03: DPR com teto (1,5 no automático) + escala adaptativa pela
+    // qualidade escolhida + teto de pixels do backing store — efeito por
+    // pixel em canvas cheio × DPR 2 era o teto de fluidez no Celeron
+    const quality = useSettings.getState().previewQuality ?? "auto";
+    const dprCap = quality === "full" ? 2 : 1.5;
+    const dpr = Math.min(dprCap, window.devicePixelRatio || 1);
+    let w = Math.max(1, Math.round(cv.clientWidth * dpr * this.previewScale));
+    let h = Math.max(1, Math.round(cv.clientHeight * dpr * this.previewScale));
+    const MAX_PIXELS = quality === "full" ? 4_200_000 : 1_600_000;
+    if (w * h > MAX_PIXELS) {
+      const k = Math.sqrt(MAX_PIXELS / (w * h));
+      w = Math.max(1, Math.floor(w * k));
+      h = Math.max(1, Math.floor(h * k));
+    }
     if (cv.width !== w || cv.height !== h) {
       cv.width = w;
       cv.height = h;
@@ -828,6 +923,17 @@ class PlaybackEngine {
       progressOf: (clipId) => this.loadProgress(clipId),
     });
     ctx.restore();
+    // P-03: mede o frame e ajusta a escala (no máximo 1×/segundo)
+    const frameMs = performance.now() - frameStart;
+    this.frameMsAvg = this.frameMsAvg * 0.9 + frameMs * 0.1;
+    if (frameStart - this.lastScaleChangeAt > 1000) {
+      const next = previewScaleFor(quality, this.frameMsAvg, this.previewScale);
+      if (next !== this.previewScale) {
+        this.previewScale = next;
+        this.lastScaleChangeAt = frameStart;
+        this.dirty = true;
+      }
+    }
   }
 
   renderTo(ctx: CanvasRenderingContext2D, t: number) {
@@ -847,6 +953,7 @@ class PlaybackEngine {
   play() {
     const pb = usePlayback.getState();
     if (pb.duration <= 0) return;
+    this.shuttleRate = 1;
     audioEngine.ensureContext();
     // v7.2: a pessoa só VÊ o vídeo com a mídia carregada INTEIRA. Enquanto
     // não tá tudo em 100%, o play segura (a tela mostra a % carregando) e
@@ -870,6 +977,7 @@ class PlaybackEngine {
   }
 
   pause() {
+    this.shuttleRate = 1;
     this.pendingPlay = false; // cancelou a espera: não começa sozinho depois
     this.startingPlays.clear();
     usePlayback.getState().setPlaying(false);
@@ -882,6 +990,36 @@ class PlaybackEngine {
   toggle() {
     if (usePlayback.getState().playing) this.pause();
     else this.play();
+  }
+
+  /** Fase 3: J/L — sobe a escada de velocidade na direção; devolve a taxa. */
+  shuttle(dir: -1 | 1): number {
+    const pb = usePlayback.getState();
+    if (pb.duration <= 0) return 0;
+    const current = pb.playing ? this.shuttleRate : 0;
+    const rate = nextShuttleRate(current, dir);
+    // encostado na borda e pedindo pra fora: não liga o motor à toa
+    if (rate < 0 && pb.playhead <= 0.001) return 0;
+    if (rate > 0 && pb.playhead >= pb.duration - 0.001 && current === 0) {
+      this.seek(0); // L no fim recomeça do zero, igual ao play
+    }
+    this.shuttleRate = rate;
+    this.pendingPlay = false;
+    usePlayback.getState().setPlaying(true);
+    this.anchorClock(usePlayback.getState().playhead, performance.now());
+    this.stallSince = 0;
+    this.stallReleased = false;
+    this.dirty = true;
+    return rate;
+  }
+
+  /** K do shuttle: para onde está. */
+  shuttleStop() {
+    this.pause();
+  }
+
+  getShuttleRate(): number {
+    return usePlayback.getState().playing ? this.shuttleRate : 0;
   }
 
   seek(t: number, opts?: { mode?: PlayheadMode; magnetTh?: number }) {

@@ -3,7 +3,7 @@
 // corte inteligente de áudio e garantia de áudio sem travamentos.
 "use client";
 
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
 } from "@/components/ui/dialog";
@@ -64,15 +64,21 @@ export function ExportDialog({ open, onOpenChange }: { open: boolean; onOpenChan
   const duration = usePlayback((s) => s.duration);
   const playhead = usePlayback((s) => s.playhead);
   const clips = useProject((s) => s.clips);
+  const tracks = useProject((s) => s.tracks);
 
   const [category, setCategory] = useState<ExportCategory>("video");
   const [shortSide, setShortSide] = useState(1080);
   const [fps, setFps] = useState(30);
+  // B-01: exportação herda o fps do projeto ao abrir
+  useEffect(() => {
+    if (open) setFps(project.fps || 30);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open]);
   const [quality, setQuality] = useState<"alta" | "media" | "baixa">("alta");
   const [format, setFormat] = useState<VideoFormat>("mp4");
   const [includeAudio, setIncludeAudio] = useState(true);
   const [photoFormat, setPhotoFormat] = useState<"png" | "jpg">("png");
-  const [audioFormat, setAudioFormat] = useState<"wav" | "mp3">("wav");
+  const [gifFps, setGifFps] = useState(15); // M-08: GIF tem fps próprio
   const [busy, setBusy] = useState(false);
   const [progress, setProgress] = useState(0);
   const [progInfo, setProgInfo] = useState<{ frame?: number; frames?: number; etaSec?: number; speed?: number }>({});
@@ -87,23 +93,25 @@ export function ExportDialog({ open, onOpenChange }: { open: boolean; onOpenChan
   const { W, H } = outputSize(project, shortSide);
 
   const bitrate = useMemo(() => {
-    const base = suggestBitrate(shortSide, project.width / project.height);
+    const base = suggestBitrate(shortSide, project.width / project.height, fps);
     return quality === "alta" ? base : quality === "media" ? Math.round(base * 0.65) : Math.round(base * 0.38);
-  }, [shortSide, quality, project]);
+  }, [shortSide, quality, project, fps]);
 
   const videoDuration = useMemo(() => {
+    // M-02: só o que APARECE (sem texto, sem oculto, sem faixa escondida)
     let maxV = 0;
     for (const c of clips) {
-      if (c.kind === "video" || c.kind === "image" || c.kind === "text") {
+      if ((c.kind === "video" || c.kind === "image") && !c.videoHidden) {
+        if (tracks.find((tr) => tr.id === c.trackId)?.hidden) continue;
         maxV = Math.max(maxV, clipEnd(c));
       }
     }
     return maxV;
-  }, [clips]);
+  }, [clips, tracks]);
 
   const totalDuration = useMemo(() => {
-    return computeEffectiveDuration(clips, useProject.getState().tracks);
-  }, [clips]);
+    return computeEffectiveDuration(clips, tracks);
+  }, [clips, tracks]);
 
   const audioHasExtra = videoDuration > 0 && totalDuration > videoDuration + 0.5;
   const [trimToVideo, setTrimToVideo] = useState(true);
@@ -133,13 +141,13 @@ export function ExportDialog({ open, onOpenChange }: { open: boolean; onOpenChan
       ext = photoFormat;
       resTag = `${project.width}x${project.height}`;
     } else if (category === "audio") {
-      ext = audioFormat;
+      ext = "wav"; // C-01: só WAV de verdade (MP3 era WAV com extensão trocada)
       resTag = "audio";
     } else if (category === "gif") {
       ext = "gif";
       resTag = `${shortSide}p`;
     } else {
-      ext = format === "mov" ? "mov" : format === "mkv" ? "mkv" : format === "webm8" || format === "webm9" ? "webm" : "mp4";
+      ext = format === "webm8" || format === "webm9" ? "webm" : "mp4";
     }
 
     const name = `${sanitizeName(project.name)}_${resTag}_${ts}.${ext}`;
@@ -171,13 +179,16 @@ export function ExportDialog({ open, onOpenChange }: { open: boolean; onOpenChan
         stage = photoFormat.toUpperCase();
       } else if (category === "audio") {
         out = await exportWav((v) => setProgress(v));
-        stage = audioFormat.toUpperCase();
+        stage = "WAV";
       } else if (category === "gif") {
-        out = await exportGif({ shortSide, fps }, (v) => setProgress(v));
+        out = await exportGif({ shortSide, fps: gifFps }, (v) => setProgress(v));
         stage = "GIF";
       } else {
         out = await exportVideo(
-          { shortSide, fps, bitrate, format, includeAudio, duration: finalExportDuration, cancel: cancelRef.current },
+          {
+            shortSide, fps, bitrate, format, includeAudio, duration: finalExportDuration, cancel: cancelRef.current,
+            onWarn: (code) => toast.warning(t(`ex.warn.${code}`)),
+          },
           onProg
         );
         stage = out.ext.toUpperCase();
@@ -202,6 +213,19 @@ export function ExportDialog({ open, onOpenChange }: { open: boolean; onOpenChan
     } finally {
       setBusy(false);
     }
+  }
+
+  function downloadVtt() {
+    // Fase 3: WebVTT (o formato que player web/YouTube aceita direto)
+    void import("@/lib/editor/captionTools").then(({ buildVtt }) => {
+      const vtt = buildVtt(clips);
+      if (!vtt.trim()) {
+        toast.info(t("ex.srtEmpty"));
+        return;
+      }
+      downloadBlob(new Blob([vtt], { type: "text/vtt;charset=utf-8" }), `${sanitizeName(project.name)}.vtt`);
+      toast.success(t("cap.vttDone"));
+    });
   }
 
   function downloadSrt() {
@@ -385,7 +409,7 @@ export function ExportDialog({ open, onOpenChange }: { open: boolean; onOpenChan
                         }`}
                       >
                         <span className="block font-semibold leading-tight text-[11px]">{r.label}</span>
-                        <span className="block text-[8.5px] opacity-70 leading-tight">{r.hint}</span>
+                        <span className="block text-[8.5px] opacity-70 leading-tight">{outputSize(project, r.id).W}×{outputSize(project, r.id).H}</span>
                       </button>
                     );
                   })}
@@ -507,29 +531,11 @@ export function ExportDialog({ open, onOpenChange }: { open: boolean; onOpenChan
                   <p className="text-[10px] text-zinc-400">{t("ex.wavNote")}</p>
                 </div>
               </div>
-              <div className="grid grid-cols-2 gap-2">
-                <button
-                  type="button"
-                  onClick={() => setAudioFormat("wav")}
-                  disabled={busy}
-                  className={`rounded-md border p-2 text-xs transition ${
-                    audioFormat === "wav" ? "border-amber-400 bg-amber-400/10 text-amber-300 font-semibold" : "border-[#2a3546] text-zinc-400"
-                  }`}
-                >
+              <div className="grid grid-cols-1 gap-2">
+                <div className="rounded-md border border-amber-400 bg-amber-400/10 p-2 text-center text-xs text-amber-300">
                   <span className="block font-semibold">WAV (Lossless)</span>
                   <span className="text-[9px] text-zinc-500">48kHz 16-bit Master</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setAudioFormat("mp3")}
-                  disabled={busy}
-                  className={`rounded-md border p-2 text-xs transition ${
-                    audioFormat === "mp3" ? "border-amber-400 bg-amber-400/10 text-amber-300 font-semibold" : "border-[#2a3546] text-zinc-400"
-                  }`}
-                >
-                  <span className="block font-semibold">MP3 / AAC</span>
-                  <span className="text-[9px] text-zinc-500">Áudio Compactado</span>
-                </button>
+                </div>
               </div>
             </div>
           )}
@@ -559,6 +565,22 @@ export function ExportDialog({ open, onOpenChange }: { open: boolean; onOpenChan
                   </button>
                 ))}
               </div>
+              <div className="grid grid-cols-4 gap-1.5">
+                {[10, 15, 20, 25].map((f) => (
+                  <button
+                    key={f}
+                    type="button"
+                    onClick={() => setGifFps(f)}
+                    disabled={busy}
+                    className={`rounded-md border p-1.5 text-[11px] transition ${
+                      gifFps === f ? "border-[var(--gc-accent)] bg-[var(--gc-accent-10)] text-[var(--gc-accent)] font-semibold" : "border-[#2a3546] text-zinc-400"
+                    }`}
+                  >
+                    {f} fps
+                  </button>
+                ))}
+              </div>
+              <p className="text-[9px] text-zinc-500">{t("ex.gifCaps")}</p>
             </div>
           )}
 
@@ -679,9 +701,14 @@ export function ExportDialog({ open, onOpenChange }: { open: boolean; onOpenChan
 
         <DialogFooter className="gap-2 pt-1">
           {category === "video" && (
+            <>
             <Button variant="outline" size="sm" onClick={downloadSrt} disabled={busy} className="gap-1.5 border-[#2a3546] bg-transparent text-xs text-zinc-300 hover:bg-[#1c2430]">
               <FileText className="h-3.5 w-3.5" /> Baixar SRT
             </Button>
+            <Button variant="outline" size="sm" onClick={downloadVtt} disabled={busy} className="gap-1.5 border-[#2a3546] bg-transparent text-xs text-zinc-300 hover:bg-[#1c2430]">
+              <FileText className="h-3.5 w-3.5" /> Baixar VTT
+            </Button>
+            </>
           )}
           <Button
             size="sm"
@@ -696,7 +723,9 @@ export function ExportDialog({ open, onOpenChange }: { open: boolean; onOpenChan
                 ? "Capturar Foto"
                 : category === "audio"
                   ? "Exportar Áudio"
-                  : "Exportar Vídeo"}
+                  : category === "gif"
+                    ? "Exportar GIF"
+                    : "Exportar Vídeo"}
           </Button>
         </DialogFooter>
       </DialogContent>

@@ -1,6 +1,7 @@
 // GalaxyCut — Controle de Keyframes (Quadros-chave ◆ estilo CapCut)
 "use client";
 
+import { t as tr } from "@/lib/editor/i18n";
 import { useProject, usePlayback } from "@/lib/editor/store";
 import { Clip, Keyframe, KeyframeEasing } from "@/lib/editor/types";
 import { engine } from "@/lib/editor/playback";
@@ -33,12 +34,12 @@ export function KeyframeInspector({ clip }: { clip: Clip }) {
 
   const toggleKeyframeAtPlayhead = () => {
     if (!isInsideClip) {
-      toast.info("Posicione a agulha dentro do clipe para adicionar um losango ◆");
+      toast.info(tr("msg.keyframeNeedPlayhead"));
       return;
     }
     if (currentKf) {
       deleteKeyframe(clip.id, currentKf.id);
-      toast.success("Losango ◆ removido neste ponto");
+      toast.success(tr("msg.keyframeRemoved"));
     } else {
       addOrUpdateKeyframe(clip.id, tRel, {
         x: clip.x,
@@ -53,7 +54,7 @@ export function KeyframeInspector({ clip }: { clip: Clip }) {
         hue: clip.hue,
         easing: "easeInOut",
       });
-      toast.success("Losango ◆ adicionado! Altere zoom ou posição para animar.");
+      toast.success(tr("msg.keyframeAdded"));
     }
     engine.markDirty();
   };
@@ -69,7 +70,7 @@ export function KeyframeInspector({ clip }: { clip: Clip }) {
 
   const clearAllKeyframes = () => {
     updateClip(clip.id, { keyframes: undefined });
-    toast.success("Todos os losangos foram removidos do clipe");
+    toast.success(tr("msg.keyframesCleared"));
     engine.markDirty();
   };
 

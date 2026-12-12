@@ -1,6 +1,7 @@
 // GalaxyCut — Diálogo de conversão e otimização de formato de vídeo
 "use client";
 
+import { t as tr } from "@/lib/editor/i18n";
 import { useState, useRef } from "react";
 import {
   Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
@@ -12,6 +13,7 @@ import {
   TRANSCODE_FORMATS, TranscodeFormat, transcodeMedia,
 } from "@/lib/editor/transcoder";
 import { useProject } from "@/lib/editor/store";
+import { registry } from "@/lib/editor/media";
 import { engine } from "@/lib/editor/playback";
 import { toast } from "sonner";
 import {
@@ -74,6 +76,10 @@ export function ConvertMediaDialog({
         const currentMediaList = st.media;
         const exists = currentMediaList.some((m) => m.id === item.id);
         if (exists) {
+          // C-01: o blob convertido entra no registro SOB O MESMO id — sem
+          // isso a mídia ganhava nome/extensão novos mas continuava apontando
+          // pro arquivo original (conversão só no rótulo).
+          registry.put(item.id, res.blob);
           const updated = currentMediaList.map((m) => (m.id === item.id ? { ...res.meta, id: item.id } : m));
           useProject.setState({ media: updated });
         } else {
@@ -86,7 +92,7 @@ export function ConvertMediaDialog({
         console.error("Transcode item error:", err);
         const msg = err instanceof Error ? err.message : String(err);
         if (msg.includes("cancelada")) {
-          toast.info("Conversão cancelada");
+          toast.info(tr("msg.convertCancelled"));
           break;
         }
         toast.error(`Falha ao converter "${item.name}": ${msg || "Erro desconhecido"}`);
@@ -205,7 +211,7 @@ export function ConvertMediaDialog({
           >
             <span className="flex items-center gap-1.5">
               <Sparkles className="h-3.5 w-3.5 text-[var(--gc-accent)]" />
-              {expanded ? "Ocultar outros formatos" : "Expandir para ver mais formatos (WebM, MOV, MKV, AVI, GIF, MP3, WAV)"}
+              {expanded ? "Ocultar outros formatos" : "Expandir para ver mais formatos (WebM, GIF, WAV)"}
             </span>
             {expanded ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
           </button>

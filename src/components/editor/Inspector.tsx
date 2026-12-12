@@ -1,6 +1,7 @@
 // GaláxiaCut — inspetor de propriedades do clipe selecionado
 "use client";
 
+import { t as tr } from "@/lib/editor/i18n";
 import { ReactNode, useEffect, useRef, useState } from "react";
 import { Slider } from "@/components/ui/slider";
 import { Switch } from "@/components/ui/switch";
@@ -670,7 +671,7 @@ function ClipInspector({ clip }: { clip: Clip }) {
             filters={clip.audioFilters}
             onApply={(f) => {
               update({ enhance: true, audioFilters: f });
-              toast.success("Filtros de áudio atualizados no clipe!");
+              toast.success(tr("msg.audioFiltersUpdated"));
             }}
             voiceFx={clip.voiceFx ?? null}
             onVoiceFx={(id) => update({ voiceFx: id ?? undefined })}
@@ -708,7 +709,9 @@ function ClipInspector({ clip }: { clip: Clip }) {
             onFocus={() => useProject.getState().pushHistory()}
             onChange={(e) => {
               const v = Number(e.target.value);
-              if (!isNaN(v) && v > 0.05) update({ duration: v }, false);
+              // M-03: duração manual sincroniza o outPoint (velocidade
+              // depois não faz a duração saltar)
+              if (!isNaN(v) && v > 0.05) update({ duration: v, outPoint: clip.inPoint + v * (clip.speed || 1) }, false);
             }}
             className="h-7 w-20 border-[#2a3546] bg-[#121722] text-right text-[11px] text-zinc-200"
           />

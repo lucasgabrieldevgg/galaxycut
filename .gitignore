@@ -41,6 +41,8 @@ next-env.d.ts
 /scripts/*
 !/scripts/sync-version.mjs
 !/scripts/gen-icons.mjs
+!/scripts/copy-ort-wasm.mjs
+/public/ort/
 
 # desktop: binários e build ficam fora (CI gera)
 /desktop/node_modules/

@@ -12,13 +12,13 @@
 // têm), o Exporter cai no caminho antigo de tempo real.
 "use client";
 
-import { Muxer as Mp4Muxer, ArrayBufferTarget as Mp4Target } from "mp4-muxer";
-import { Muxer as WebmMuxer, ArrayBufferTarget as WebmTarget } from "webm-muxer";
+import { ChunkCollector, GalaxyMuxer, type MuxerAudioCodec, type MuxerVideoCodec } from "./muxer";
+export { ChunkCollector } from "./muxer";
 import type { WebCodecsHost } from "./webcodecs";
 import { useProject, computeEffectiveDuration } from "./store";
 import { registry } from "./media";
 import { drawFrame } from "./render";
-import { Clip, clipEnd, DEFAULT_AUDIO_FILTERS } from "./types";
+import { Clip, clipEnd, DEFAULT_AUDIO_FILTERS, obsParamsFor } from "./types";
 import type { AudioFilterConfig } from "./types";
 import { buildVoiceChain, ensureVoicePitch } from "./voiceFx";
 import { createGateNode, ensureGateModule } from "./gateWorklet";
@@ -41,6 +41,8 @@ export interface OfflineOptions {
   onProgress: (p: number, info?: OfflineProgressInfo) => void;
   /** objeto vivo: setar cancelled=true aborta o render o quanto antes */
   cancel?: { cancelled: boolean };
+  /** avisos honestos (bypass de efeito, codec reserva) — UI mostra toast */
+  onWarn?: (code: string) => void;
 }
 
 export interface OfflineResult {
@@ -63,16 +65,17 @@ export function offlineSupported(): boolean {
 
 export function offlineOutputSize(project: { width: number; height: number }, shortSide: number) {
   const aspect = project.width / project.height;
+  const even = (v: number) => Math.max(2, Math.round(v / 2) * 2); // M-08: lado ímpar quebra H.264
   let W: number;
   let H: number;
   if (aspect >= 1) {
-    H = shortSide;
-    W = Math.round((H * aspect) / 2) * 2;
+    H = even(shortSide);
+    W = even(H * aspect);
   } else {
-    W = shortSide;
-    H = Math.round(W / aspect / 2) * 2;
+    W = even(shortSide);
+    H = even(W / aspect);
   }
-  return { W: Math.max(2, W), H: Math.max(2, H) };
+  return { W, H };
 }
 
 // ---------- codecs: escada de candidatos (o primeiro suportado vence) ----------
@@ -82,17 +85,30 @@ interface VideoCodecPick {
   muxer: string; // codec pro muxer ("avc" | "vp9" | "vp8")
 }
 
-function h264Level(W: number, H: number): string {
-  const px = W * H;
-  if (px <= 1280 * 720) return "avc1.64001f"; // High 3.1
-  if (px <= 1920 * 1080) return "avc1.640028"; // High 4.0
-  if (px <= 3840 * 2160) return "avc1.640033"; // High 5.1
-  return "avc1.640034"; // High 5.2 (8K)
+/** M-08: nível H.264 por macroblocos E taxa (MB/s) — 1080p60 e
+ *  2160×3840@60 pedem nível maior que o mesmo quadro a 30fps; nível
+ *  curto fazia o codec recusar e cair pra VP9-em-MP4/tempo real calado. */
+export function h264Level(W: number, H: number, fps = 30): string {
+  const mbs = Math.ceil(W / 16) * Math.ceil(H / 16);
+  const rate = mbs * fps;
+  // [nível, maxMBs por quadro, maxMBs por segundo]
+  const levels: [string, number, number][] = [
+    ["avc1.64001f", 3600, 108000], // 3.1
+    ["avc1.640028", 8192, 245760], // 4.0
+    ["avc1.64002a", 8704, 522240], // 4.2
+    ["avc1.640032", 22080, 589824], // 5.0
+    ["avc1.640033", 36864, 983040], // 5.1
+    ["avc1.640034", 36864, 2073600], // 5.2
+  ];
+  for (const [codec, maxMbs, maxRate] of levels) {
+    if (mbs <= maxMbs && rate <= maxRate) return codec;
+  }
+  return "avc1.640034";
 }
 
-function videoCodecCandidates(format: OfflineOptions["format"], W: number, H: number): VideoCodecPick[] {
+function videoCodecCandidates(format: OfflineOptions["format"], W: number, H: number, fps = 30): VideoCodecPick[] {
   if (format === "mp4") {
-    const l = h264Level(W, H);
+    const l = h264Level(W, H, fps);
     return [
       { webcodecs: l, muxer: "avc" },
       { webcodecs: l.replace("6400", "4d00"), muxer: "avc" }, // Main
@@ -101,12 +117,12 @@ function videoCodecCandidates(format: OfflineOptions["format"], W: number, H: nu
       { webcodecs: "vp09.00.10.08", muxer: "vp9" }, // último recurso: VP9 dentro de MP4
     ];
   }
-  if (format === "webm9") return [{ webcodecs: "vp09.00.10.08", muxer: "V_VP9" }];
-  return [{ webcodecs: "vp8", muxer: "V_VP8" }];
+  if (format === "webm9") return [{ webcodecs: "vp09.00.10.08", muxer: "vp9" }];
+  return [{ webcodecs: "vp8", muxer: "vp8" }];
 }
 
 async function pickVideoCodec(format: OfflineOptions["format"], W: number, H: number, fps: number, bitrate: number): Promise<VideoCodecPick | null> {
-  for (const cand of videoCodecCandidates(format, W, H)) {
+  for (const cand of videoCodecCandidates(format, W, H, fps)) {
     try {
       const support = await WC.VideoEncoder.isConfigSupported({
         codec: cand.webcodecs,
@@ -126,7 +142,7 @@ async function pickVideoCodec(format: OfflineOptions["format"], W: number, H: nu
 // ---------- mix de áudio offline (determinístico, sem tempo real) ----------
 
 /** Mistura TODOS os clipes com som numa OfflineAudioContext e devolve o buffer. */
-export async function renderAudioMix(duration: number, onProgress?: (p: number) => void): Promise<AudioBuffer | null> {
+export async function renderAudioMix(duration: number, onProgress?: (p: number) => void, onWarn?: (code: "pitch-bypass" | "gate-bypass") => void): Promise<AudioBuffer | null> {
   const { clips, tracks } = useProject.getState();
   const withSound = clips.filter((c) => c.kind === "video" || c.kind === "audio");
   const audible = withSound.filter((c) => {
@@ -143,11 +159,12 @@ export async function renderAudioMix(duration: number, onProgress?: (p: number) 
   // vias — sem isso os efeitos de altura (aguda/grave/personagens) exportariam
   // em bypass (sem pitch) sem ninguém perceber.
   const pitchOk = await ensureVoicePitch(off).catch(() => false);
-  void pitchOk;
+  // M-10: bypass nunca calado — quem chama avisa o usuário
+  if (!pitchOk && audible.some((c) => c.voiceFx)) onWarn?.("pitch-bypass");
   // v9.4.3: o portão de ruído também é worklet — carrega no contexto offline
   // ANTES de montar as vias, senão a exportação sai sem portão (bypass).
   const gateOk = await ensureGateModule(off).catch(() => false);
-  void gateOk;
+  if (!gateOk && audible.some((c) => c.audioFilters?.enabled && c.audioFilters.noiseGateEnabled)) onWarn?.("gate-bypass");
   const decoded = new Map<string, AudioBuffer | null>();
 
   const uniqueIds = [...new Set(audible.map((c) => c.mediaId).filter(Boolean))] as string[];
@@ -193,10 +210,16 @@ export async function renderAudioMix(duration: number, onProgress?: (p: number) 
     const g0 = Math.max(0.0001, c.volume ?? 1);
     const start = Math.max(0, c.start);
     const end = clipEnd(c);
-    gain.gain.setValueAtTime(c.fadeIn > 0 ? 0.0001 : g0, start);
-    if (c.fadeIn > 0) gain.gain.linearRampToValueAtTime(g0, start + Math.min(c.fadeIn, c.duration));
-    if (c.fadeOut > 0) {
-      gain.gain.setValueAtTime(g0, Math.max(start, end - c.fadeOut));
+    // M-08: fadeIn+fadeOut maior que o clipe escala proporcional — o
+    // fadeOut não sobrescreve o fadeIn no meio do caminho
+    const fadeTotal = c.fadeIn + c.fadeOut;
+    const fadeScale = fadeTotal > c.duration && fadeTotal > 0 ? c.duration / fadeTotal : 1;
+    const fi = c.fadeIn * fadeScale;
+    const fo = c.fadeOut * fadeScale;
+    gain.gain.setValueAtTime(fi > 0 ? 0.0001 : g0, start);
+    if (fi > 0) gain.gain.linearRampToValueAtTime(g0, start + fi);
+    if (fo > 0) {
+      gain.gain.setValueAtTime(g0, Math.max(start + fi, end - fo));
       gain.gain.linearRampToValueAtTime(0.0001, end);
     }
 
@@ -242,46 +265,36 @@ export async function renderAudioMix(duration: number, onProgress?: (p: number) 
 /** cadeia OBS offline (gate → highpass → compressor → limitador → makeup),
  *  igual à do preview em audio.ts — usada no mix de exportação */
 function buildObsChain(ctx: BaseAudioContext, f: AudioFilterConfig): AudioNode {
-  // v9.4.3: portão de ruído ANTES do passa-alta (mesma ordem do preview)
+  // M-10: parâmetros da fonte única (obsParamsFor) — prévia = exportação
+  const p = obsParamsFor(f, false);
   const gateIn = ctx.createGain();
   const gateOut = ctx.createGain();
   const gateNode = createGateNode(ctx);
   if (gateNode) {
-    if (f.enabled && f.noiseGateEnabled) {
-      gateNode.parameters.get("enabled")!.value = 1;
-      gateNode.parameters.get("threshold")!.value = Math.max(-90, Math.min(0, f.noiseGateThreshold ?? -40));
-    }
+    gateNode.parameters.get("enabled")!.value = p.gateOn ? 1 : 0;
+    gateNode.parameters.get("threshold")!.value = p.gateThreshold;
     gateIn.connect(gateNode);
     gateNode.connect(gateOut);
   } else {
-    gateIn.connect(gateOut);
+    gateIn.connect(gateOut); // bypass avisado em renderAudioMix
   }
   const hp = ctx.createBiquadFilter();
   hp.type = "highpass";
-  hp.frequency.value = f.highpassEnabled ? Math.max(20, Math.min(1000, f.highpassFrequency || 85)) : 20;
+  hp.frequency.value = p.hpFreq;
   const comp = ctx.createDynamicsCompressor();
-  if (f.compressorEnabled) {
-    comp.threshold.value = f.compressorThreshold ?? -24;
-    comp.ratio.value = f.compressorRatio ?? 3.5;
-    comp.attack.value = Math.max(0.001, (f.compressorAttack ?? 6) / 1000);
-    comp.release.value = Math.max(0.01, (f.compressorRelease ?? 250) / 1000);
-    comp.knee.value = 14;
-  } else {
-    comp.threshold.value = 0;
-    comp.ratio.value = 1;
-  }
+  comp.threshold.value = p.compThreshold;
+  comp.ratio.value = p.compRatio;
+  comp.attack.value = p.compAttack;
+  comp.release.value = p.compRelease;
+  comp.knee.value = p.compKnee;
   const limiter = ctx.createDynamicsCompressor();
-  if (f.limiterEnabled) {
-    limiter.threshold.value = f.limiterThreshold ?? -1.5;
-    limiter.ratio.value = 20;
-    limiter.attack.value = 0.002;
-    limiter.release.value = Math.max(0.01, (f.limiterRelease ?? 100) / 1000);
-  } else {
-    limiter.threshold.value = 0;
-    limiter.ratio.value = 1;
-  }
+  limiter.threshold.value = p.limiterThreshold;
+  limiter.ratio.value = p.limiterRatio;
+  limiter.attack.value = 0.002;
+  limiter.release.value = p.limiterRelease;
+  limiter.knee.value = 0;
   const makeup = ctx.createGain();
-  makeup.gain.value = f.compressorEnabled ? Math.pow(10, (f.compressorMakeupGain ?? 2) / 20) : 1;
+  makeup.gain.value = p.makeup;
   const out = ctx.createGain();
   if (f.gainDb) out.gain.value = Math.pow(10, f.gainDb / 20);
   gateOut.connect(hp);
@@ -389,6 +402,8 @@ export async function exportOffline(opts: OfflineOptions): Promise<OfflineResult
   onProgress0(opts, 0.01, { stage: "prepare" });
   const vPick = await pickVideoCodec(opts.format, W, H, fps, opts.bitrate);
   if (!vPick) throw new Error("no-offline-codec"); // exporter cai no tempo real
+  // M-08: VP9 dentro de MP4 é reserva — avisa (nem todo player abre)
+  if (opts.format === "mp4" && vPick.muxer === "vp9") opts.onWarn?.("vp9-in-mp4");
 
   // ---- 2) monta o pool de elementos e espera todos carregarem ----
   const pools = new Map<string, ElPool>(); // mediaId
@@ -404,12 +419,16 @@ export async function exportOffline(opts: OfflineOptions): Promise<OfflineResult
     }
   }
 
+  // P-02: teto de elementos de exportação vivos (decodificadores)
+  const MAX_EXPORT_ELEMENTS = 16;
+  let liveElements = 0;
   const getEl = (c: Clip): ExportEl | null => {
     let bound = bindings.get(c.id);
     if (bound) return bound;
     const pool = pools.get(c.mediaId!) ?? { free: [], all: [] };
     pools.set(c.mediaId!, pool);
     bound = pool.free.pop();
+    if (!bound && liveElements >= MAX_EXPORT_ELEMENTS) return null; // placeholder honesto > RAM estourada
     let fresh = false;
     if (!bound) {
       bound = makeExportEl(elKind(c), c.mediaId!) ?? undefined;
@@ -418,6 +437,7 @@ export async function exportOffline(opts: OfflineOptions): Promise<OfflineResult
     if (!bound) return null;
     if (fresh) {
       pool.all.push(bound);
+      liveElements++;
       bound.__gcMedia = c.mediaId; // pro retorno ao pool / limpeza
     }
     bindings.set(c.id, bound);
@@ -456,7 +476,7 @@ export async function exportOffline(opts: OfflineOptions): Promise<OfflineResult
   const wantAudio = opts.includeAudio !== false;
   if (wantAudio) {
     try {
-      audioBuffer = await renderAudioMix(duration, (p) => onProgress0(opts, 0.09 + 0.06 * p, { stage: "prepare" }));
+      audioBuffer = await renderAudioMix(duration, (p) => onProgress0(opts, 0.09 + 0.06 * p, { stage: "prepare" }), opts.onWarn);
     } catch {
       audioBuffer = null;
     }
@@ -495,27 +515,23 @@ export async function exportOffline(opts: OfflineOptions): Promise<OfflineResult
     throw new Error("no-offline-codec");
   }
 
-  let muxer: Mp4Muxer<Mp4Target> | WebmMuxer<WebmTarget>;
-  if (isMp4) {
-    muxer = new Mp4Muxer({
-      target: new Mp4Target(),
-      video: { codec: vPick.muxer as "avc", width: W, height: H, frameRate: fps },
-      audio: audioCodecPick
-        ? { codec: audioCodecPick === "opus" ? "opus" : "aac", numberOfChannels: 2, sampleRate: 48000 }
-        : undefined,
-      fastStart: "in-memory",
-      firstTimestampBehavior: "offset",
-    });
-  } else {
-    muxer = new WebmMuxer({
-      target: new WebmTarget(),
-      video: { codec: vPick.muxer, width: W, height: H, frameRate: fps },
-      audio: audioCodecPick
-        ? { codec: "A_OPUS", numberOfChannels: 2, sampleRate: 48000 }
-        : undefined,
-      firstTimestampBehavior: "permissive",
-    });
-  }
+  const collector = new ChunkCollector();
+  // Mediabunny (sucessor dos muxers deprecated) via adaptador GalaxyMuxer
+  const muxerAudio: MuxerAudioCodec | null = audioCodecPick
+    ? audioCodecPick === "opus"
+      ? "opus"
+      : audioCodecPick === "vorbis"
+        ? "vorbis"
+        : "aac"
+    : null;
+  const muxer = new GalaxyMuxer({
+    format: isMp4 ? "mp4" : "webm",
+    videoCodec: vPick.muxer as MuxerVideoCodec,
+    frameRate: fps,
+    audioCodec: muxerAudio,
+    onData: collector.onData,
+  });
+  await muxer.start();
 
   const videoEncoder = new WC.VideoEncoder({
     output: (chunk, meta) => muxer.addVideoChunk(chunk, meta),
@@ -718,8 +734,7 @@ export async function exportOffline(opts: OfflineOptions): Promise<OfflineResult
   onProgress0(opts, 0.98, { stage: "finish" });
   await videoEncoder.flush();
   videoEncoder.close();
-  muxer.finalize();
-  const buffer = muxer.target.buffer as ArrayBuffer;
+  await muxer.finalize();
   onProgress0(opts, 1, { stage: "finish" });
 
   // limpa os elementos dedicados
@@ -728,7 +743,7 @@ export async function exportOffline(opts: OfflineOptions): Promise<OfflineResult
   }
 
   const mime = isMp4 ? "video/mp4" : "video/webm";
-  return { blob: new Blob([buffer], { type: mime }), ext: isMp4 ? "mp4" : "webm", mime, noAudio };
+  return { blob: collector.toBlob(mime), ext: isMp4 ? "mp4" : "webm", mime, noAudio };
 }
 
 function onProgress0(opts: OfflineOptions, p: number, info?: OfflineProgressInfo) {

@@ -7,7 +7,7 @@ const DB_NAME = "galaxycut";
 const DB_VERSION = 1;
 const STORE = "media";
 /** acima disso o navegador pode reclamar de cota — aceita o risco de perder no reload */
-const MAX_PERSIST_BYTES = 600 * 1024 * 1024;
+export const MAX_PERSIST_BYTES = 600 * 1024 * 1024;
 
 let dbPromise: Promise<IDBDatabase | null> | null = null;
 
@@ -47,11 +47,34 @@ function tx<T>(mode: IDBTransactionMode, run: (store: IDBObjectStore) => IDBRequ
   );
 }
 
-/** grava o arquivo; devolve false quando ele passa do limite (quem chamou avisa o usuário) */
-export function idbPut(id: string, blob: Blob): boolean {
-  if (blob.size > MAX_PERSIST_BYTES) return false;
-  void tx("readwrite", (s) => s.put(blob, id));
-  return true;
+/** igual ao tx, mas distingue sucesso de falha (cota do IndexedDB é assíncrona:
+ *  sem isso a gravação "parecia" ter dado certo e o arquivo sumia no F5 — C-03) */
+function txOk<T>(mode: IDBTransactionMode, run: (store: IDBObjectStore) => IDBRequest<T>): Promise<boolean> {
+  return openDb().then(
+    (db) =>
+      new Promise<boolean>((resolve) => {
+        if (!db) return resolve(false);
+        try {
+          const t = db.transaction(STORE, mode);
+          const req = run(t.objectStore(STORE));
+          req.onsuccess = () => resolve(true);
+          req.onerror = () => resolve(false);
+          t.onabort = () => resolve(false);
+        } catch {
+          resolve(false);
+        }
+      })
+  );
+}
+
+/**
+ * Grava o arquivo e resolve com o resultado REAL: false quando passa do
+ * limite OU quando o IndexedDB recusa (cota cheia etc.). Quem chamou
+ * avisa o usuário — nunca presumir que salvou.
+ */
+export function idbPut(id: string, blob: Blob): Promise<boolean> {
+  if (blob.size > MAX_PERSIST_BYTES) return Promise.resolve(false);
+  return txOk("readwrite", (s) => s.put(blob, id));
 }
 
 export async function idbGet(id: string): Promise<Blob | undefined> {

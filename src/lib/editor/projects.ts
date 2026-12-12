@@ -5,6 +5,7 @@
 
 import { Clip, MediaFolder, MediaMeta, ProjectMeta, Track, uid } from "./types";
 import { registry } from "./media";
+import { SNAPSHOT_VERSION, buildProjectBackup, validateProjectSnapshot } from "./projectValidation";
 
 export interface ProjectCard {
   id: string;
@@ -17,11 +18,29 @@ export interface ProjectCard {
 }
 
 export interface ProjectSnapshot {
+  /** formato do snapshot (ausente = legado pré-Fase 1) */
+  version?: number;
   project: ProjectMeta;
   tracks: Track[];
   clips: Clip[];
   media: MediaMeta[];
   folders?: MediaFolder[];
+}
+
+/** Resultado REAL de uma gravação (C-03): quem chama nunca presume sucesso. */
+export type SaveSnapshotResult =
+  | { ok: true; savedAt: number; degraded: boolean; indexStale: boolean }
+  | { ok: false; reason: "quota" | "invalid" | "error"; detail?: string };
+
+export type LoadProjectResult =
+  | { ok: true; snapshot: ProjectSnapshot }
+  | { ok: false; reason: "missing" | "invalid" | "corrupt"; detail?: string };
+
+function isQuotaError(e: unknown): boolean {
+  return (
+    e instanceof Error &&
+    (e.name === "QuotaExceededError" || e.name === "NS_ERROR_DOM_QUOTA_REACHED" || /quota/i.test(e.message))
+  );
 }
 
 const IDX_KEY = "galaxycut_projects_v1";
@@ -38,11 +57,12 @@ function readIdx(): ProjectCard[] {
   }
 }
 
-function writeIdx(list: ProjectCard[]) {
+function writeIdx(list: ProjectCard[]): boolean {
   try {
     localStorage.setItem(IDX_KEY, JSON.stringify(list));
+    return true;
   } catch {
-    /* quota — o autosave principal tenta de novo */
+    return false; // quem chamou decide como avisar (nunca fingir que gravou)
   }
 }
 
@@ -53,6 +73,10 @@ function migrateOld(): ProjectCard[] {
     if (!raw) return [];
     const data = JSON.parse(raw) as { project?: ProjectMeta; tracks?: Track[]; clips?: Clip[]; media?: MediaMeta[] };
     if (!data?.project || (!data.clips?.length && !data.media?.length)) return [];
+    // A-12: autosave antigo quebrado não vira edição quebrada — fica onde
+    // está (sem apagar) pra recuperação manual, em vez de entrar na biblioteca.
+    if (!validateProjectSnapshot({ ...data, tracks: data.tracks ?? [], clips: data.clips ?? [], media: data.media ?? [] }).ok)
+      return [];
     const id = uid();
     const card: ProjectCard = {
       id,
@@ -91,21 +115,17 @@ export function createProject(name?: string, fmt?: { w: number; h: number }): Pr
     duration: 0,
     clipCount: 0,
   };
-  // snapshot vazio já nasce salvo (com o formato escolhido na criação)
-  try {
-    localStorage.setItem(
-      pkey(card.id),
-      JSON.stringify({
-        project: { name: card.name, width: fmt?.w ?? 1080, height: fmt?.h ?? 1920, fps: 30 },
-        tracks: defaultTracks(),
-        clips: [],
-        media: [],
-      })
-    );
-  } catch {
-    /* noop */
-  }
-  writeIdx([...readIdx(), card]);
+  // snapshot vazio já nasce salvo (com o formato escolhido na criação).
+  // C-03: se nem isso couber, NÃO entra cartão fantasma no índice — abrir
+  // essa edição falharia depois sem explicação.
+  const res = saveProjectSnapshot(card.id, {
+    project: { name: card.name, width: fmt?.w ?? 1080, height: fmt?.h ?? 1920, fps: 30 },
+    tracks: defaultTracks(),
+    clips: [],
+    media: [],
+    folders: [],
+  });
+  if (res.ok) card.savedAt = res.savedAt;
   return card;
 }
 
@@ -135,39 +155,87 @@ function defaultTracks(): Track[] {
   ];
 }
 
-/** Salva o snapshot da edição ativa + atualiza o cartão do índice. */
-export function saveProjectSnapshot(id: string, snap: ProjectSnapshot) {
-  try {
-    localStorage.setItem(pkey(id), JSON.stringify(snap));
-    const list = readIdx();
-    const i = list.findIndex((c) => c.id === id);
-    const card: ProjectCard = {
-      id,
-      name: snap.project.name,
-      createdAt: i >= 0 ? list[i].createdAt : Date.now(),
-      savedAt: Date.now(),
-      duration: snap.clips.reduce((acc, c) => Math.max(acc, c.start + c.duration), 0),
-      clipCount: snap.clips.length,
-      thumb: snap.media.find((m) => m.thumbnail)?.thumbnail,
+/**
+ * Salva o snapshot da edição ativa + atualiza o cartão do índice.
+ * C-03: devolve o resultado REAL. Em cota cheia, tenta de novo sem os
+ * previews regeneráveis (peaks/miniaturas — o que mais pesa no snapshot);
+ * se nem assim couber, o snapshot bom anterior e o índice ficam intactos
+ * (nada de "salvo" mentiroso) e quem chamou avisa + oferece exportar.
+ * A-12: snapshot inválido nem é gravado.
+ */
+export function saveProjectSnapshot(id: string, snap: ProjectSnapshot): SaveSnapshotResult {
+  const valid = validateProjectSnapshot(snap);
+  if (!valid.ok) return { ok: false, reason: "invalid", detail: valid.errors.slice(0, 3).join("; ") };
+  const full: ProjectSnapshot = { ...snap, version: SNAPSHOT_VERSION, folders: snap.folders ?? [] };
+
+  const write = (data: ProjectSnapshot): { ok: true } | { ok: false; quota: boolean; detail: string } => {
+    try {
+      localStorage.setItem(pkey(id), JSON.stringify(data));
+      return { ok: true };
+    } catch (e) {
+      return { ok: false, quota: isQuotaError(e), detail: e instanceof Error ? e.message : String(e) };
+    }
+  };
+
+  let degraded = false;
+  let attempt = write(full);
+  if (!attempt.ok && attempt.quota) {
+    // recuperação: peaks (900 números/mídia) e miniaturas dataURL são
+    // regeneráveis a partir do arquivo — fora eles, o projeto em si cabe.
+    const slim: ProjectSnapshot = {
+      ...full,
+      media: full.media.map((m) => ({ ...m, peaks: undefined, thumbnail: undefined })),
     };
-    if (i >= 0) list[i] = card;
-    else list.push(card);
-    writeIdx(list);
-  } catch {
-    // quota cheia — mantém o último snapshot bom
+    attempt = write(slim);
+    degraded = attempt.ok;
   }
+  if (!attempt.ok) {
+    return { ok: false, reason: attempt.quota ? "quota" : "error", detail: attempt.detail };
+  }
+
+  const savedAt = Date.now();
+  const list = readIdx();
+  const i = list.findIndex((c) => c.id === id);
+  const card: ProjectCard = {
+    id,
+    name: snap.project.name,
+    createdAt: i >= 0 ? list[i].createdAt : savedAt,
+    savedAt,
+    duration: snap.clips.reduce((acc, c) => Math.max(acc, c.start + c.duration), 0),
+    clipCount: snap.clips.length,
+    thumb: degraded ? list[i]?.thumb : snap.media.find((m) => m.thumbnail)?.thumbnail,
+  };
+  if (i >= 0) list[i] = card;
+  else list.push(card);
+  // snapshot gravou; se o índice não couber, o projeto está salvo mas o
+  // cartão fica velho — resultado honesto, não falha do salvamento.
+  const indexStale = !writeIdx(list);
+  return { ok: true, savedAt, degraded, indexStale };
+}
+
+/** Lê e VALIDA o snapshot (A-12): inválido/corrompido não entra no editor. */
+export function loadProjectResult(id: string): LoadProjectResult {
+  let raw: string | null;
+  try {
+    raw = localStorage.getItem(pkey(id));
+  } catch (e) {
+    return { ok: false, reason: "corrupt", detail: e instanceof Error ? e.message : String(e) };
+  }
+  if (!raw) return { ok: false, reason: "missing" };
+  let data: unknown;
+  try {
+    data = JSON.parse(raw);
+  } catch {
+    return { ok: false, reason: "corrupt", detail: "JSON inválido" };
+  }
+  const valid = validateProjectSnapshot(data);
+  if (!valid.ok) return { ok: false, reason: "invalid", detail: valid.errors.slice(0, 3).join("; ") };
+  return { ok: true, snapshot: valid.snapshot };
 }
 
 export function loadProject(id: string): ProjectSnapshot | null {
-  try {
-    const raw = localStorage.getItem(pkey(id));
-    if (!raw) return null;
-    const data = JSON.parse(raw) as ProjectSnapshot;
-    if (!data?.project) return null;
-    return { project: data.project, tracks: data.tracks ?? [], clips: data.clips ?? [], media: data.media ?? [], folders: data.folders ?? [] };
-  } catch {
-    return null;
-  }
+  const res = loadProjectResult(id);
+  return res.ok ? res.snapshot : null;
 }
 
 export function renameProject(id: string, name: string) {
@@ -195,13 +263,10 @@ export function duplicateProject(id: string): ProjectCard | null {
     clipCount: src?.clipCount ?? 0,
     thumb: src?.thumb,
   };
-  try {
-    localStorage.setItem(pkey(copy.id), JSON.stringify({ ...snap, project: { ...snap.project, name: copy.name } }));
-    writeIdx([...readIdx(), copy]);
-    return copy;
-  } catch {
-    return null;
-  }
+  const res = saveProjectSnapshot(copy.id, { ...snap, project: { ...snap.project, name: copy.name } });
+  if (!res.ok) return null; // cota cheia: sem cópia fantasma na biblioteca
+  copy.savedAt = res.savedAt;
+  return copy;
 }
 
 /** Apaga a edição e libera os arquivos que NENHUMA outra edição usa. */
@@ -215,7 +280,8 @@ export function deleteProject(id: string) {
   }
   if (snap) {
     for (const m of snap.media) {
-      if (!usedElsewhere.has(m.id)) registry.drop(m.id); // libera blob + IndexedDB
+      // C-04: arquivo retido pro Ctrl+Z da edição aberta não some por aqui
+      if (!usedElsewhere.has(m.id) && !registry.isRetained(m.id)) registry.drop(m.id);
     }
   }
   localStorage.removeItem(pkey(id));
@@ -230,4 +296,22 @@ export function deleteAllProjects() {
     localStorage.removeItem(pkey(c.id));
   }
   writeIdx([]);
+}
+
+/**
+ * C-03, caminho de recuperação: baixa uma cópia do projeto (.json) quando
+ * o navegador não tem cota pra salvar. Estrutura/clipes/metadados vão no
+ * arquivo; os arquivos de mídia continuam no IndexedDB/disco e são
+ * revinculados pelo id ao importar de volta (TopBar → importar backup).
+ */
+export function downloadProjectBackup(snap: ProjectSnapshot) {
+  const backup = buildProjectBackup(snap);
+  const blob = new Blob([JSON.stringify(backup, null, 2)], { type: "application/json" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  const safe = (snap.project.name || "projeto").replace(/[^\p{L}\p{N} _-]+/gu, "").trim() || "projeto";
+  a.href = url;
+  a.download = `${safe}.galaxycut.json`;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 5000);
 }

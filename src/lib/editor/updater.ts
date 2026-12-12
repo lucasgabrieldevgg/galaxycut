@@ -67,7 +67,9 @@ export async function checkForUpdate(): Promise<UpdateInfo | null> {
     if (!data.version || cmpVersions(data.version, APP_VERSION) <= 0) return null;
     if (skipped(data.version)) return null;
     const entry = data.changelog?.find((c) => c.version === data.version);
-    return { version: data.version, notes: entry?.items ?? notesFor(data.version) };
+    // B-07: notas no idioma da UI quando o changelog publicado as tem
+    const langNotes = notesForEntry(entry, useLang.getState().lang);
+    return { version: data.version, notes: langNotes.length ? langNotes : notesFor(data.version) };
   } catch {
     return null;
   }
@@ -75,15 +77,22 @@ export async function checkForUpdate(): Promise<UpdateInfo | null> {
 
 let timer: ReturnType<typeof setInterval> | null = null;
 
-/** Checa no boot e a cada 30 minutos (o dono pode desligar nas configurações). */
-export function startAutoCheck(enabled: boolean, onFound: (u: UpdateInfo) => void) {
+/** Checa no boot e a cada 30 minutos (o dono pode desligar nas configurações).
+ *  B-07: devolve cleanup — desmontar a tela para o timer de verdade. */
+export function startAutoCheck(enabled: boolean, onFound: (u: UpdateInfo) => void): () => void {
   if (timer) clearInterval(timer);
-  if (!enabled) return;
+  timer = null;
+  if (!enabled) return () => {};
   const go = () => {
     void checkForUpdate().then((u) => {
       if (u) onFound(u);
     });
   };
   timer = setInterval(go, 30 * 60 * 1000);
-  setTimeout(go, 2500);
+  const boot = setTimeout(go, 2500);
+  return () => {
+    clearTimeout(boot);
+    if (timer) clearInterval(timer);
+    timer = null;
+  };
 }

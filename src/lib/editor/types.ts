@@ -428,6 +428,47 @@ export const DEFAULT_AUDIO_FILTERS: AudioFilterConfig = {
   noiseGateThreshold: -40,
 };
 
+/** M-10: parâmetros da cadeia OBS numa fonte só — prévia (audio.ts) e
+ *  exportação (exportEngine) consomem daqui, sem divergir. */
+export interface ObsParams {
+  gateOn: boolean;
+  gateThreshold: number;
+  hpFreq: number;
+  compThreshold: number;
+  compRatio: number;
+  compAttack: number;
+  compRelease: number;
+  compKnee: number;
+  limiterThreshold: number;
+  limiterRatio: number;
+  limiterRelease: number;
+  makeup: number;
+}
+export function obsParamsFor(filters: AudioFilterConfig | undefined, enhance: boolean): ObsParams {
+  const f = filters && filters.enabled ? filters : enhance ? DEFAULT_AUDIO_FILTERS : null;
+  if (!f) {
+    return {
+      gateOn: false, gateThreshold: -40, hpFreq: 20,
+      compThreshold: 0, compRatio: 1, compAttack: 0.006, compRelease: 0.25, compKnee: 0,
+      limiterThreshold: 0, limiterRatio: 1, limiterRelease: 0.1, makeup: 1,
+    };
+  }
+  return {
+    gateOn: !!f.noiseGateEnabled,
+    gateThreshold: Math.max(-90, Math.min(0, f.noiseGateThreshold ?? -40)),
+    hpFreq: f.highpassEnabled ? Math.max(20, Math.min(1000, f.highpassFrequency || 85)) : 20,
+    compThreshold: f.compressorEnabled ? (f.compressorThreshold ?? -24) : 0,
+    compRatio: f.compressorEnabled ? (f.compressorRatio ?? 3.5) : 1,
+    compAttack: Math.max(0.001, (f.compressorAttack ?? 6) / 1000),
+    compRelease: Math.max(0.01, (f.compressorRelease ?? 250) / 1000),
+    compKnee: f.compressorEnabled ? 14 : 0,
+    limiterThreshold: f.limiterEnabled ? (f.limiterThreshold ?? -1.5) : 0,
+    limiterRatio: f.limiterEnabled ? 20 : 1,
+    limiterRelease: Math.max(0.01, (f.limiterRelease ?? 100) / 1000),
+    makeup: f.compressorEnabled ? Math.pow(10, (f.compressorMakeupGain ?? 2) / 20) : 1,
+  };
+}
+
 export interface Clip {
   id: string;
   kind: ClipKind;
@@ -474,6 +515,9 @@ export interface Clip {
   keyframes?: Keyframe[]; // CapCut Keyframes (losangos ◆)
   animation?: ClipAnimation; // Animações de Entrada / Saída / Combo
   effects?: ClipEffect[]; // Efeitos Visuais Contínuos (Shake, Glitch, VHS, RGB, etc.)
+  /** marca de origem (ex.: "shorts-auto" = montado pelo GalaxyCut AI;
+      remontar substitui só os marcados, nunca o trabalho manual) */
+  tag?: string;
 }
 
 export interface Track {
@@ -484,7 +528,8 @@ export interface Track {
   hidden: boolean;
 }
 
-export type VideoFormat = "mp4" | "webm9" | "webm8" | "mov" | "mkv" | "gif" | "wav" | "mp3" | "png" | "jpg";
+// C-01: só formatos reais (sem MP3/MOV/MKV/AVI renomeados) — ver exporter.ts
+export type VideoFormat = "mp4" | "webm9" | "webm8" | "gif" | "wav" | "png" | "jpg";
 
 export interface ProjectMeta {
   name: string;
@@ -520,6 +565,7 @@ export interface MediaMeta {
   parts?: { inPoint: number; outPoint: number }[];
   missing?: boolean; // blob não disponível (após recarregar)
   decodeError?: boolean; // o navegador não consegue decodificar este arquivo (formato/exceção)
+  animated?: boolean; // GIF/WebP animado: prévia anima, exportação usa o quadro atual
   source?: "local" | "stock" | "sticker";
   stockUrl?: string;
   folderId?: string | null; // id da pasta onde esta mídia está guardada (null = raiz)
@@ -541,9 +587,12 @@ export const LICENSE_STYLE: Record<LicenseLevel, { label: string; cls: string; t
 export function licenseLevel(license?: string): LicenseLevel {
   if (!license) return "unknown";
   const l = license.toLowerCase();
-  if (l.includes("cc0") || l.includes("pdm") || l.includes("public") || l.includes("pexels") || l.includes("pixabay") || l.includes("domínio")) return "free";
-  if (l.includes("nc") || l.includes("non") || l.includes("não comercial")) return "nc";
-  if (l.includes("by") || l.includes("cc") || l.includes("credit")) return "credit";
+  // M-11: classifica por TOKEN — "by" dentro de outra palavra ("standby")
+  // não vira "Crédito", "nc" solto dentro de palavra também não
+  const tokens = new Set(l.split(/[^a-zà-ÿ0-9]+/).filter(Boolean));
+  if (tokens.has("cc0") || tokens.has("pdm") || l.includes("public domain") || l.includes("domínio público") || tokens.has("pexels") || tokens.has("pixabay")) return "free";
+  if (tokens.has("nc") || l.includes("non-commercial") || l.includes("noncommercial") || l.includes("não comercial") || l.includes("nao comercial")) return "nc";
+  if (tokens.has("by") || tokens.has("cc") || tokens.has("credit") || l.includes("creative commons")) return "credit";
   return "unknown";
 }
 
@@ -578,6 +627,9 @@ export const ASPECT_CHOICES: AspectChoice[] = [
 export function aspectKeyOf(w: number, h: number): string | null {
   if (!w || !h) return null;
   const r = w / h;
+  for (const a of ASPECT_CHOICES) {
+    if (Math.abs(r - a.w / a.h) < 0.02) return a.key;
+  }
   for (const [k, a] of Object.entries(ASPECTS)) {
     if (Math.abs(r - a.w / a.h) < 0.02) return k;
   }
@@ -936,6 +988,136 @@ export function clipEnd(c: Clip): number {
   return c.start + c.duration;
 }
 
+/** M-05: cópia PROFUNDA de clipe (effects/keyframes/text/animation/filtros
+ *  não são compartilhados — editar a cópia nunca vaza pro original). */
+export function cloneClip(c: Clip, patch: Partial<Clip> = {}): Clip {
+  const merged: Clip = { ...c, ...patch };
+  return {
+    ...merged,
+    transitionIn: merged.transitionIn ? { ...merged.transitionIn } : undefined,
+    animation: merged.animation ? { ...merged.animation } : undefined,
+    audioFilters: merged.audioFilters ? { ...merged.audioFilters } : undefined,
+    voiceFxParams: merged.voiceFxParams ? { ...merged.voiceFxParams } : undefined,
+    keyframes: merged.keyframes?.map((k) => ({ ...k })),
+    effects: merged.effects?.map((e) => ({ ...e, params: e.params ? { ...e.params } : undefined })),
+    text: merged.text ? { ...merged.text, words: merged.text.words?.map((w) => ({ ...w })) } : undefined,
+  };
+}
+
+/**
+ * A-02/A-03: recorta o trecho [relStart, relEnd] (segundos relativos ao
+ * início do clipe) repartindo tudo que é relativo ao tempo:
+ * - transição/fadeIn/animação-in só sobrevivem no pedaço que contém o
+ *   começo original; fadeOut/animação-out só no que contém o fim;
+ * - keyframes dentro do trecho, rebaseados (o do ponto de corte vai pro
+ *   pedaço da direita, em 0);
+ * - efeitos com janela própria são intersectados e rebaseados; efeito sem
+ *   janela (clipe inteiro) continua nos dois pedaços;
+ * - palavras de karaokê dentro do trecho, rebaseadas e clampadas, e o
+ *   texto é reconstruído a partir delas quando o corte é parcial.
+ */
+export function sliceClip(c: Clip, relStart: number, relEnd: number, patch: Partial<Clip> = {}): Clip {
+  const rs = Math.max(0, Math.min(c.duration, relStart));
+  const re = Math.max(rs, Math.min(c.duration, relEnd));
+  const dur = Math.max(0.001, re - rs);
+  const speed = c.speed || 1;
+  const atStart = rs <= 0.001;
+  const atEnd = re >= c.duration - 0.001;
+  const out = cloneClip(c, {
+    start: c.start + rs,
+    duration: dur,
+    inPoint: c.inPoint + rs * speed,
+    outPoint: c.inPoint + re * speed,
+    fadeIn: atStart ? Math.min(c.fadeIn, dur) : 0,
+    fadeOut: atEnd ? Math.min(c.fadeOut, dur) : 0,
+    transitionIn: atStart ? c.transitionIn : undefined,
+    ...patch,
+  });
+  if (out.animation) {
+    out.animation = {
+      ...out.animation,
+      inType: atStart ? out.animation.inType : undefined,
+      inDuration: atStart ? out.animation.inDuration : undefined,
+      outType: atEnd ? out.animation.outType : undefined,
+      outDuration: atEnd ? out.animation.outDuration : undefined,
+    };
+    if (!out.animation.inType && !out.animation.outType && !out.animation.comboType) out.animation = undefined;
+  }
+  if (c.keyframes?.length) {
+    const kfs = c.keyframes
+      .filter((k) => (atEnd ? k.time >= rs - 0.001 && k.time <= re + 0.001 : k.time >= rs - 0.001 && k.time < re - 0.001))
+      .map((k) => ({ ...k, time: Math.max(0, Math.min(dur, k.time - rs)) }));
+    out.keyframes = kfs.length ? kfs : undefined;
+  }
+  if (c.effects?.length) {
+    const effs: ClipEffect[] = [];
+    for (const e of c.effects) {
+      if (e.start == null && e.duration == null) {
+        effs.push({ ...e, params: e.params ? { ...e.params } : undefined });
+        continue;
+      }
+      const es = e.start ?? 0;
+      const ee = es + (e.duration ?? c.duration - es);
+      const is = Math.max(es, rs);
+      const ie = Math.min(ee, re);
+      if (ie - is <= 0.001) continue;
+      effs.push({ ...e, params: e.params ? { ...e.params } : undefined, start: is - rs, duration: ie - is });
+    }
+    out.effects = effs.length ? effs : undefined;
+  }
+  if (out.text?.words?.length && !(atStart && atEnd)) {
+    const words = c.text!.words!
+      .filter((w) => w.e > rs + 0.001 && w.s < re - 0.001)
+      .map((w) => ({
+        w: w.w,
+        s: Math.max(0, Math.min(dur, w.s - rs)),
+        e: Math.max(0, Math.min(dur, w.e - rs)),
+      }));
+    out.text = { ...out.text, words, content: words.length ? words.map((w) => w.w).join(" ") : out.text.content };
+  }
+  return out;
+}
+
+/**
+ * M-03: trim pela esquerda desloca o conteúdo interno junto — keyframes,
+ * palavras de karaokê e janelas de efeito andam -delta (o que cai fora
+ * do novo começo sai, clampado). delta>0 = cortou o começo; delta<0 =
+ * estendeu pra trás (conteúdo anda pra frente).
+ */
+export function retimeClipContent(c: Clip, delta: number): Partial<Clip> {
+  const patch: Partial<Clip> = {};
+  if (c.keyframes?.length) {
+    const kfs = c.keyframes
+      .map((k) => ({ ...k, time: k.time - delta }))
+      .filter((k) => k.time >= -0.001)
+      .map((k) => ({ ...k, time: Math.max(0, k.time) }));
+    patch.keyframes = kfs.length ? kfs : undefined;
+  }
+  if (c.effects?.length) {
+    const effs: ClipEffect[] = [];
+    for (const e of c.effects) {
+      if (e.start == null && e.duration == null) { effs.push({ ...e }); continue; }
+      const es = (e.start ?? 0) - delta;
+      const ee = es + (e.duration ?? c.duration - (e.start ?? 0));
+      if (ee <= 0.001) continue;
+      effs.push({ ...e, start: Math.max(0, es), duration: ee - Math.max(0, es) });
+    }
+    patch.effects = effs.length ? effs : undefined;
+  }
+  if (c.text?.words?.length) {
+    const words = c.text.words
+      .map((w) => ({ w: w.w, s: w.s - delta, e: w.e - delta }))
+      .filter((w) => w.e > 0.001)
+      .map((w) => ({ ...w, s: Math.max(0, w.s) }));
+    patch.text = {
+      ...c.text,
+      words,
+      content: delta > 0.001 && words.length ? words.map((w) => w.w).join(" ") : c.text.content,
+    };
+  }
+  return patch;
+}
+
 export function fadeEnvelope(c: Clip, t: number): number {
   const a = c.fadeIn > 0 ? (t - c.start) / c.fadeIn : 1;
   const b = c.fadeOut > 0 ? (clipEnd(c) - t) / c.fadeOut : 1;
@@ -952,10 +1134,13 @@ export function fmtTime(t: number): string {
 
 export function fmtSrtTime(t: number): string {
   if (!isFinite(t) || t < 0) t = 0;
-  const h = Math.floor(t / 3600);
-  const m = Math.floor((t % 3600) / 60);
-  const s = Math.floor(t % 60);
-  const ms = Math.round((t % 1) * 1000);
+  // M-01: arredonda em ms TOTAIS pra o carry subir (1.9999 → 00:00:02,000,
+  // nunca "00:00:01,1000", que os players rejeitam)
+  const totalMs = Math.round(t * 1000);
+  const h = Math.floor(totalMs / 3600000);
+  const m = Math.floor((totalMs % 3600000) / 60000);
+  const s = Math.floor((totalMs % 60000) / 1000);
+  const ms = totalMs % 1000;
   return `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")},${String(ms).padStart(3, "0")}`;
 }
 
@@ -1063,90 +1248,44 @@ export function evaluateClipState(c: Clip, t: number): EvaluatedTransform {
   const sepia = c.sepia;
   const grayscale = c.grayscale;
 
-  // 1. Interpolação de Keyframes ◆
+  // 1. Interpolação de Keyframes ◆ (M-06)
+  // Semântica: cada propriedade interpola entre os keyframes QUE A DEFINEM.
+  // Antes do 1º, sai do valor base do clipe (em t=0) até ele — o clipe não
+  // nasce deslocado. Depois do último, segura o valor. Propriedade ausente
+  // num keyframe do meio não puxa o valor pra base: o vizinho que a define
+  // é quem manda.
   const kfs = (c.keyframes || []).slice().sort((a, b) => a.time - b.time);
   if (kfs.length > 0) {
-    if (tRel <= kfs[0].time) {
-      // Antes do primeiro keyframe
-      const k = kfs[0];
-      if (k.x !== undefined) x = k.x;
-      if (k.y !== undefined) y = k.y;
-      if (k.scale !== undefined) scale = k.scale;
-      if (k.rotation !== undefined) rotation = k.rotation;
-      if (k.opacity !== undefined) opacity = k.opacity;
-      if (k.blur !== undefined) blur = k.blur;
-      if (k.brightness !== undefined) brightness = k.brightness;
-      if (k.contrast !== undefined) contrast = k.contrast;
-      if (k.saturation !== undefined) saturation = k.saturation;
-      if (k.hue !== undefined) hue = k.hue;
-    } else if (tRel >= kfs[kfs.length - 1].time) {
-      // Depois do último keyframe
-      const k = kfs[kfs.length - 1];
-      if (k.x !== undefined) x = k.x;
-      if (k.y !== undefined) y = k.y;
-      if (k.scale !== undefined) scale = k.scale;
-      if (k.rotation !== undefined) rotation = k.rotation;
-      if (k.opacity !== undefined) opacity = k.opacity;
-      if (k.blur !== undefined) blur = k.blur;
-      if (k.brightness !== undefined) brightness = k.brightness;
-      if (k.contrast !== undefined) contrast = k.contrast;
-      if (k.saturation !== undefined) saturation = k.saturation;
-      if (k.hue !== undefined) hue = k.hue;
-    } else {
-      // Entre dois keyframes: interpolação suave
-      let idx = 0;
-      for (let i = 0; i < kfs.length - 1; i++) {
-        if (tRel >= kfs[i].time && tRel <= kfs[i + 1].time) {
-          idx = i;
-          break;
+    const propAt = (key: "x" | "y" | "scale" | "rotation" | "opacity" | "blur" | "brightness" | "contrast" | "saturation" | "hue", base: number): number => {
+      const pts = kfs.filter((k) => k[key] !== undefined);
+      if (!pts.length) return base;
+      const first = pts[0];
+      if (tRel <= first.time) {
+        if (first.time <= 0.001) return first[key]!;
+        const p = applyEasing(tRel / first.time, first.easing || "easeInOut");
+        return base + (first[key]! - base) * p;
+      }
+      const last = pts[pts.length - 1];
+      if (tRel >= last.time) return last[key]!;
+      for (let i = 0; i < pts.length - 1; i++) {
+        if (tRel >= pts[i].time && tRel <= pts[i + 1].time) {
+          const dt = pts[i + 1].time - pts[i].time;
+          const p = applyEasing(dt > 0.0001 ? (tRel - pts[i].time) / dt : 1, pts[i].easing || "easeInOut");
+          return pts[i][key]! + (pts[i + 1][key]! - pts[i][key]!) * p;
         }
       }
-      const k0 = kfs[idx];
-      const k1 = kfs[idx + 1];
-      const dt = k1.time - k0.time;
-      const rawP = dt > 0.0001 ? (tRel - k0.time) / dt : 1;
-      const p = applyEasing(rawP, k0.easing || "easeInOut");
-
-      const k0x = k0.x !== undefined ? k0.x : c.x;
-      const k1x = k1.x !== undefined ? k1.x : c.x;
-      x = k0x + (k1x - k0x) * p;
-
-      const k0y = k0.y !== undefined ? k0.y : c.y;
-      const k1y = k1.y !== undefined ? k1.y : c.y;
-      y = k0y + (k1y - k0y) * p;
-
-      const k0s = k0.scale !== undefined ? k0.scale : c.scale;
-      const k1s = k1.scale !== undefined ? k1.scale : c.scale;
-      scale = k0s + (k1s - k0s) * p;
-
-      const k0r = k0.rotation !== undefined ? k0.rotation : c.rotation;
-      const k1r = k1.rotation !== undefined ? k1.rotation : c.rotation;
-      rotation = k0r + (k1r - k0r) * p;
-
-      const k0o = k0.opacity !== undefined ? k0.opacity : c.opacity;
-      const k1o = k1.opacity !== undefined ? k1.opacity : c.opacity;
-      opacity = k0o + (k1o - k0o) * p;
-
-      const k0b = k0.blur !== undefined ? k0.blur : c.blur;
-      const k1b = k1.blur !== undefined ? k1.blur : c.blur;
-      blur = k0b + (k1b - k0b) * p;
-
-      const k0br = k0.brightness !== undefined ? k0.brightness : c.brightness;
-      const k1br = k1.brightness !== undefined ? k1.brightness : c.brightness;
-      brightness = k0br + (k1br - k0br) * p;
-
-      const k0ct = k0.contrast !== undefined ? k0.contrast : c.contrast;
-      const k1ct = k1.contrast !== undefined ? k1.contrast : c.contrast;
-      contrast = k0ct + (k1ct - k0ct) * p;
-
-      const k0st = k0.saturation !== undefined ? k0.saturation : c.saturation;
-      const k1st = k1.saturation !== undefined ? k1.saturation : c.saturation;
-      saturation = k0st + (k1st - k0st) * p;
-
-      const k0h = k0.hue !== undefined ? k0.hue : c.hue;
-      const k1h = k1.hue !== undefined ? k1.hue : c.hue;
-      hue = k0h + (k1h - k0h) * p;
-    }
+      return base;
+    };
+    x = propAt("x", c.x);
+    y = propAt("y", c.y);
+    scale = propAt("scale", c.scale);
+    rotation = propAt("rotation", c.rotation);
+    opacity = propAt("opacity", c.opacity);
+    blur = propAt("blur", c.blur);
+    brightness = propAt("brightness", c.brightness);
+    contrast = propAt("contrast", c.contrast);
+    saturation = propAt("saturation", c.saturation);
+    hue = propAt("hue", c.hue);
   }
 
   let extraDx = 0;

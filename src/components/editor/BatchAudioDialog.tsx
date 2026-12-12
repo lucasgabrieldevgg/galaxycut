@@ -1,6 +1,7 @@
 // GalaxyCut — Diálogo de Melhoria de Áudio em Lote / Filtros de Áudio por Faixas e Clipes
 "use client";
 
+import { t as tr } from "@/lib/editor/i18n";
 import { useState, useMemo } from "react";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
@@ -77,7 +78,7 @@ export function BatchAudioDialog({ open, onOpenChange }: { open: boolean; onOpen
 
   const handleApply = () => {
     if (selectedClipIds.size === 0) {
-      toast.warning("Selecione pelo menos um clipe para aplicar.");
+      toast.warning(tr("msg.selectClipApply"));
       return;
     }
 
@@ -92,7 +93,7 @@ export function BatchAudioDialog({ open, onOpenChange }: { open: boolean; onOpen
       toast.success(`Melhoria de áudio aplicada em ${targetIds.length} clipe(s)!`);
     } else if (actionType === "voice_fx") {
       if (!batchVoiceFx) {
-        toast.warning("Escolha um efeito de voz para aplicar.");
+        toast.warning(tr("msg.pickVoiceFx"));
         return;
       }
       st.updateClips(targetIds, {

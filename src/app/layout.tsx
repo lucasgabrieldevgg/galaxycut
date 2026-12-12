@@ -26,7 +26,7 @@ export const metadata: Metadata = {
     icon: [{ url: "favicon.svg", type: "image/svg+xml" }, { url: "icon-192.png", sizes: "192x192", type: "image/png" }],
     apple: [{ url: "icon-192.png" }],
   },
-  manifest: undefined,
+  manifest: "manifest.webmanifest",
   openGraph: {
     title: "GalaxyCut — Free video editor in your browser",
     description: DESCRIPTION,
@@ -64,6 +64,13 @@ export default function RootLayout({
         <link
           href="https://fonts.googleapis.com/css2?family=Anton&family=Bangers&family=Bebas+Neue&family=Luckiest+Guy&display=swap"
           rel="stylesheet"
+        />
+        {/* B-08: PWA — registra o SW só na web (desktop já é offline) */}
+        <script
+          dangerouslySetInnerHTML={{
+            __html:
+              "if('serviceWorker' in navigator && location.protocol==='https:' && !window.galaxyDesktop){window.addEventListener('load',function(){navigator.serviceWorker.register('sw.js').catch(function(){})})}",
+          }}
         />
         {children}
         <Toaster theme="dark" position="bottom-left" richColors />

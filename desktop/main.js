@@ -10,6 +10,7 @@ const http = require("node:http");
 const fs = require("node:fs");
 const fsp = require("node:fs/promises");
 const path = require("node:path");
+const sec = require("./security.js");
 
 // v7.1: auto-update de verdade — o app baixa a versão nova sozinho e instala
 // sozinho (é só aceitar). Funciona com os releases do GitHub (latest.yml).
@@ -130,23 +131,48 @@ const MIME = {
 function startServer(root) {
   const server = http.createServer((req, res) => {
     try {
-      let urlPath = decodeURIComponent(new URL(req.url, "http://127.0.0.1").pathname);
+      let urlPath = new URL(req.url, "http://127.0.0.1").pathname; // resolveInside decodifica e valida
       if (urlPath.endsWith("/")) urlPath += "index.html";
-      const file = path.normalize(path.join(root, urlPath));
-      if (!file.startsWith(root)) {
+      const file = sec.resolveInside(root, urlPath);
+      if (!file) {
         res.writeHead(403);
         return res.end("forbidden");
       }
       const ext = path.extname(file).toLowerCase();
-      const stream = fs.createReadStream(file);
-      res.writeHead(200, {
+      const headers = {
         "Content-Type": MIME[ext] ?? "application/octet-stream",
         "Cache-Control": "no-cache",
+        "Accept-Ranges": "bytes",
         // v7.1: cross-origin isolation destrava SharedArrayBuffer → o modelo de
         // IA (Whisper/WASM) usa TODOS os núcleos do PC — legendas bem mais rápidas
         "Cross-Origin-Opener-Policy": "same-origin",
         "Cross-Origin-Embedder-Policy": "credentialless",
-      });
+      };
+      // B-09: Range de verdade (seek em mídia grande sem baixar tudo)
+      let stream;
+      const range = /^bytes=(\d*)-(\d*)$/.exec(req.headers.range ?? "");
+      let size = null;
+      try {
+        size = fs.statSync(file).size;
+      } catch {
+        /* o erro do stream vira 404 abaixo */
+      }
+      if (range && size !== null && (range[1] || range[2])) {
+        let start = range[1] ? parseInt(range[1], 10) : Math.max(0, size - parseInt(range[2], 10));
+        let end = range[1] && range[2] ? Math.min(parseInt(range[2], 10), size - 1) : size - 1;
+        if (start > end || start >= size) {
+          res.writeHead(416, { "Content-Range": `bytes */${size}` });
+          return res.end();
+        }
+        headers["Content-Range"] = `bytes ${start}-${end}/${size}`;
+        headers["Content-Length"] = end - start + 1;
+        res.writeHead(206, headers);
+        stream = fs.createReadStream(file, { start, end });
+      } else {
+        if (size !== null) headers["Content-Length"] = size;
+        res.writeHead(200, headers);
+        stream = fs.createReadStream(file);
+      }
       stream.pipe(res);
       stream.on("error", () => {
         if (!res.headersSent) res.writeHead(404);
@@ -267,13 +293,27 @@ function createWindow() {
     minHeight: 640,
     backgroundColor: "#080b11",
     autoHideMenuBar: true,
-    icon: path.join(__dirname, "build", "icon.png"),
+    icon: path.join(__dirname, "icons", "icon.png"),
     webPreferences: {
       preload: path.join(__dirname, "preload.js"),
       contextIsolation: true,
       nodeIntegration: false,
       spellcheck: false,
     },
+  });
+  // Segurança: a janela (que tem a ponte galaxyDesktop) nunca navega pra
+  // fora da origem local do editor. Link externo abre no navegador do
+  // sistema — página externa jamais herda o IPC de escrita em disco.
+  win.webContents.on("will-navigate", (ev, url) => {
+    if (!sec.isAllowedNavigation(url, APP_URL)) {
+      ev.preventDefault();
+      if (sec.isAllowedExternalUrl(url)) void shell.openExternal(url);
+      log("navegação externa bloqueada na janela:", url);
+    }
+  });
+  win.webContents.setWindowOpenHandler(({ url }) => {
+    if (sec.isAllowedExternalUrl(url)) void shell.openExternal(url);
+    return { action: "deny" };
   });
   win.loadURL(APP_URL);
   win.on("closed", () => (win = null));
@@ -390,6 +430,15 @@ if (!gotLock) {
 }
 
 // ---------- IPC ----------
+// Defesa em profundidade: handler de escrita só aceita chamada vinda da
+// página do editor (origem local). Com a trava de navegação, nenhuma outra
+// página deveria ter a ponte — se tiver, não escreve.
+function assertTrustedSender(ev) {
+  const url = ev && ev.senderFrame && ev.senderFrame.url;
+  if (!url || !sec.isAllowedNavigation(url, APP_URL)) {
+    throw new Error("IPC recusado: origem não confiável");
+  }
+}
 // ---------- pasta de projetos (persistência de verdade no desktop) ----------
 // Cada edição ganha uma pasta própria: ~/Documentos/GalaxyCut/Projetos/<nome>__<id>/
 //   projeto.json  — o snapshot completo (clipes, faixas, histórico de desfazer)
@@ -403,18 +452,17 @@ function projectsRoot() {
   return base;
 }
 
-function sanitizeDirName(name) {
-  const clean = String(name || "edicao").replace(/[^\p{L}\p{N} _-]+/gu, "").replace(/\s+/g, "-").slice(0, 48);
-  return clean || "edicao";
-}
-
 function projectDir(id, name) {
-  // id sanitizado COMPLETO (mesma regra do load/list — sem truncar)
-  return path.join(projectsRoot(), `${sanitizeDirName(name)}__${safeProjectId(id)}`);
+  // A-12: resolve pela pasta EXISTENTE do id (renomear move a pasta,
+  // sem órfã/duplicado/reenvio de mídia) — ver security.js
+  return sec.resolveProjectDir(projectsRoot(), safeProjectId(id), name);
 }
 
 function safeProjectId(id) {
-  return String(id).replace(/[^a-zA-Z0-9-]/g, "").slice(0, 40);
+  // estrito: id fora do formato que o app gera é recusado, não "limpo"
+  // (limpar "../../etc" viraria o projeto "etc" — leitura/apagamento cruzado)
+  if (!sec.isSafeId(id)) throw new Error("id de projeto inválido");
+  return id;
 }
 
 /** lê o snapshot mais fresco de uma pasta (autosave mais novo que o save manual vence) */
@@ -434,8 +482,9 @@ async function readSnapshot(dir) {
   return best;
 }
 
-ipcMain.handle("project:prepare", async (_ev, id, name) => {
+ipcMain.handle("project:prepare", async (ev, id, name) => {
   try {
+    assertTrustedSender(ev);
     const pid = safeProjectId(id);
     const dir = projectDir(pid, name);
     const mediaDir = path.join(dir, "media");
@@ -453,20 +502,27 @@ ipcMain.handle("project:prepare", async (_ev, id, name) => {
   }
 });
 
-ipcMain.handle("project:save", async (_ev, payload) => {
+ipcMain.handle("project:save", async (ev, payload) => {
   try {
+    assertTrustedSender(ev);
+    if (!payload || typeof payload !== "object") throw new Error("payload inválido");
     const pid = safeProjectId(payload.id);
+    // snapshot: objeto simples com teto (histórico incluso, sem explodir o disco)
+    const snapshotJson = sec.assertJsonPayload(payload.snapshot, 128 * 1024 * 1024);
+    const newMedia = payload.newMedia ?? [];
+    if (!Array.isArray(newMedia) || newMedia.length > 512) throw new Error("lista de mídias inválida");
     const dir = projectDir(pid, payload.name);
     const mediaDir = path.join(dir, "media");
     fs.mkdirSync(mediaDir, { recursive: true });
     // mídias novas (o renderer manda só as que faltam)
-    for (const m of payload.newMedia ?? []) {
-      const ext = String(m.ext || "bin").replace(/[^a-z0-9]/gi, "").slice(0, 5) || "bin";
+    for (const m of newMedia) {
+      const ext = sec.safeMediaExt(m && m.ext); // nunca executável/script em disco
+      if (!m || sec.bufferByteLength(m.buffer) < 0) throw new Error("mídia inválida");
       await fsp.writeFile(path.join(mediaDir, `${safeProjectId(m.id)}.${ext}`), Buffer.from(m.buffer));
     }
     // snapshot completo (com histórico de desfazer — Ctrl+Z sobrevive ao restart)
     const file = payload.autosave ? path.join(dir, "autosave.json") : path.join(dir, "projeto.json");
-    await fsp.writeFile(file, JSON.stringify(payload.snapshot), "utf8");
+    await fsp.writeFile(file, snapshotJson, "utf8");
     log(`projeto salvo (${payload.autosave ? "autosave" : "manual"}):`, path.basename(dir));
     return dir;
   } catch (e) {
@@ -529,8 +585,9 @@ ipcMain.handle("project:load", async (_ev, id) => {
   }
 });
 
-ipcMain.handle("project:delete", async (_ev, id) => {
+ipcMain.handle("project:delete", async (ev, id) => {
   try {
+    assertTrustedSender(ev);
     const pid = safeProjectId(id);
     const root = projectsRoot();
     for (const entry of await fsp.readdir(root, { withFileTypes: true })) {
@@ -556,22 +613,43 @@ ipcMain.handle("app-info", () => ({
   platform: process.platform,
 }));
 
+// Destinos de exportação aprovados PELO MAIN (diálogo nativo). O renderer
+// só grava onde o main aprovou, uma vez por aprovação — caminho inventado
+// via IPC (ex.: XSS na página) é recusado. Ver security.js + testes.
+const approvedExportPaths = new sec.ApprovedPaths();
+// arquivos que o main acabou de gravar (pra "mostrar na pasta" funcionar
+// também quando a pessoa escolheu salvar fora de Vídeos/GalaxyCut)
+const savedExportPaths = new Set();
+function rememberSaved(file) {
+  savedExportPaths.add(path.resolve(file));
+  if (savedExportPaths.size > 64) savedExportPaths.delete(savedExportPaths.values().next().value);
+}
+
 // v7.3: a pessoa ESCOLHE onde salvar (diálogo nativo). Pergunta o caminho
 // ANTES de a exportação começar — cancelar no diálogo não joga fora o render.
 ipcMain.handle("export:askpath", async (ev, name) => {
   try {
+    assertTrustedSender(ev);
     const safe = String(name || "GalaxyCut.mp4").replace(/[\\/:*?"<>|]/g, "_").slice(0, 120);
-    const ext = (safe.split(".").pop() || "mp4").toLowerCase();
+    const ext = sec.allowedExportExt(safe.split(".").pop());
+    if (!ext) {
+      log("export:askpath recusado (extensão fora da allowlist):", safe);
+      return null;
+    }
     const win = BrowserWindow.fromWebContents(ev.sender);
     const result = await dialog.showSaveDialog(win, {
       title: "Salvar vídeo",
       defaultPath: path.join(exportDir(), safe),
       filters: [
         { name: ext.toUpperCase() + " file", extensions: [ext] },
-        { name: "All files", extensions: ["*"] },
       ],
     });
     if (result.canceled || !result.filePath) return null;
+    if (!sec.isAllowedExportPath(result.filePath)) {
+      log("export:askpath recusado (destino fora da allowlist):", result.filePath);
+      return null;
+    }
+    approvedExportPaths.approve(result.filePath); // só este caminho pode ser gravado
     return result.filePath;
   } catch (e) {
     log("export:askpath:", String(e));
@@ -579,28 +657,42 @@ ipcMain.handle("export:askpath", async (ev, name) => {
   }
 });
 
-ipcMain.handle("export:saveat", async (_ev, filePath, arrayBuffer) => {
+ipcMain.handle("export:saveat", async (ev, filePath, arrayBuffer) => {
+  const file = typeof filePath === "string" ? path.resolve(filePath) : "";
+  let consumed = false;
   try {
-    const file = String(filePath || "");
-    if (!file) throw new Error("caminho vazio");
-    await fsp.mkdir(path.dirname(file), { recursive: true });
+    assertTrustedSender(ev);
+    if (!file || !sec.isAllowedExportPath(file)) throw new Error("destino de exportação inválido");
+    if (!approvedExportPaths.consume(file)) {
+      throw new Error("destino não aprovado pelo diálogo de salvar");
+    }
+    consumed = true;
+    sec.assertExportBuffer(arrayBuffer);
+    // sem mkdir recursivo: a pasta é a que a pessoa escolheu no diálogo
     const tmp = file + ".gctmp";
     await fsp.writeFile(tmp, Buffer.from(arrayBuffer));
     await fsp.rename(tmp, file); // gravação atômica: nunca sobra vídeo pela metade
+    rememberSaved(file);
     log("exportado:", path.basename(file));
     return file;
   } catch (e) {
+    // escrita falhou (disco cheio etc.): devolve a aprovação pra nova tentativa
+    // (só se ela tinha sido consumida — nunca aprova caminho novo aqui)
+    if (consumed) approvedExportPaths.restore(file);
     log("erro no export:", String(e));
     throw new Error(String(e));
   }
 });
 
 // legado (v7.2 e antes): salva direto na pasta Vídeos/GalaxyCut
-ipcMain.handle("save-export", async (_ev, arrayBuffer, ext) => {
+ipcMain.handle("save-export", async (ev, arrayBuffer, ext) => {
   try {
-    const safeExt = String(ext || "mp4").replace(/[^a-z0-9]/gi, "").slice(0, 4) || "mp4";
+    assertTrustedSender(ev);
+    const safeExt = sec.allowedExportExt(ext) || "mp4";
+    sec.assertExportBuffer(arrayBuffer);
     const file = path.join(exportDir(), exportName(safeExt));
     await fsp.writeFile(file, Buffer.from(arrayBuffer));
+    rememberSaved(file);
     log("exportado:", path.basename(file));
     return file;
   } catch (e) {
@@ -612,7 +704,8 @@ ipcMain.handle("save-export", async (_ev, arrayBuffer, ext) => {
 ipcMain.handle("check-updates", () => checkUpdates());
 
 // v7.1: instala a atualização já baixada (reinicia o app sozinho)
-ipcMain.handle("update:install", () => {
+ipcMain.handle("update:install", (ev) => {
+  assertTrustedSender(ev);
   if (!autoUpdater) return { ok: false };
   try {
     autoUpdater.quitAndInstall(false, true);
@@ -624,7 +717,8 @@ ipcMain.handle("update:install", () => {
 });
 
 // força o download (caso o autoDownload não tenha disparado)
-ipcMain.handle("update:download", async () => {
+ipcMain.handle("update:download", async (ev) => {
+  assertTrustedSender(ev);
   if (!autoUpdater) return { ok: false };
   try {
     await autoUpdater.downloadUpdate();
@@ -636,11 +730,15 @@ ipcMain.handle("update:download", async () => {
 });
 
 ipcMain.handle("show-in-folder", (_ev, p) => {
-  if (typeof p === "string" && p.startsWith(exportDir())) shell.showItemInFolder(p);
+  if (typeof p !== "string" || !p) return;
+  const file = path.resolve(p);
+  if (sec.isPathInside(exportDir(), file) || savedExportPaths.has(file)) {
+    shell.showItemInFolder(file);
+  }
 });
 
 ipcMain.handle("open-external", (_ev, url) => {
-  if (typeof url === "string" && /^https:\/\/(github\.com|galaxycut\.vercel\.app|lucasgabrieldevgg\.github\.io)/.test(url)) shell.openExternal(url);
+  if (sec.isAllowedExternalUrl(url)) void shell.openExternal(url);
 });
 
 // ---- configurações persistentes no disco (sobrevivem a qualquer reinício/atualização) ----
@@ -655,9 +753,13 @@ ipcMain.handle("settings:load", async () => {
   }
 });
 
-ipcMain.handle("settings:save", async (_ev, data) => {
+ipcMain.handle("settings:save", async (ev, data) => {
   try {
-    await fsp.writeFile(settingsFile, JSON.stringify(data, null, 2), "utf8");
+    assertTrustedSender(ev);
+    const json = sec.assertJsonPayload(data, 256 * 1024);
+    const tmp = settingsFile + ".tmp";
+    await fsp.writeFile(tmp, json, "utf8");
+    await fsp.rename(tmp, settingsFile);
     log("configurações salvas em disco");
     return true;
   } catch (e) {

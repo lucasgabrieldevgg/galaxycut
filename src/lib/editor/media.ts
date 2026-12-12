@@ -2,7 +2,7 @@
 "use client";
 
 import { MediaMeta, uid } from "./types";
-import { idbDel, idbGet, idbPut } from "./mediaDB";
+import { idbDel, idbGet, idbPut, MAX_PERSIST_BYTES } from "./mediaDB";
 import { decodeAudioOf, peaksFromBuffer } from "./wav";
 import { t } from "./i18n";
 import { toast } from "sonner";
@@ -21,10 +21,45 @@ function warnBigFile(bytes: number) {
   });
 }
 
+// C-03: a gravação no IndexedDB pode falhar DEPOIS (cota) — avisa com a
+// mesma parcimônia, pra edição não parecer salva quando o arquivo não ficou.
+let lastPersistWarn = 0;
+function warnPersistFailed() {
+  const now = Date.now();
+  if (now - lastPersistWarn < 10_000) return;
+  lastPersistWarn = now;
+  toast.warning(t("mp.persistFail"), { description: t("mp.persistFailDesc") });
+}
+
+/** A-11: GIF animado — conta quadros e soma os atrasos (GCE) pra duração
+ *  real, em vez de fingir imagem estática de 4,8s. Varredura tolerante
+ *  dos blocos, sem decodificar pixels. */
+export function gifInfo(bytes: Uint8Array): { frames: number; duration: number } {
+  if (bytes.length < 13 || bytes[0] !== 0x47 || bytes[1] !== 0x49 || bytes[2] !== 0x46) {
+    return { frames: 0, duration: 0 };
+  }
+  let frames = 0;
+  let delayCs = 0;
+  for (let i = 13; i < bytes.length; i++) {
+    if (bytes[i] === 0x21 && i + 7 < bytes.length && bytes[i + 1] === 0xf9 && bytes[i + 2] === 4) {
+      delayCs += bytes[i + 4] | (bytes[i + 5] << 8);
+      i += 7; // bloco GCE inteiro; o ++ do for cai no próximo bloco
+      continue;
+    }
+    if (bytes[i] === 0x2c) frames++;
+    else if (bytes[i] === 0x3b) break;
+  }
+  return { frames, duration: delayCs / 100 };
+}
+
 class MediaRegistry {
   private blobs = new Map<string, Blob>();
   private urls = new Map<string, string>();
   private cachedMetas = new Map<string, MediaMeta>();
+  /** C-04: arquivos de mídias removidas que o Ctrl+Z ainda pode restaurar.
+   *  Ficam retidos (memória + IndexedDB) até nenhum snapshot do histórico
+   *  referenciá-los — aí o store manda liberar de verdade (drop). */
+  private retained = new Set<string>();
 
   hasBlob(id: string) {
     return this.blobs.has(id);
@@ -65,8 +100,30 @@ class MediaRegistry {
       this.urls.delete(id);
     }
     this.blobs.set(id, blob);
+    this.retained.delete(id); // arquivo presente de novo = não é mais "removido"
     if (!this.urls.has(id)) this.urls.set(id, URL.createObjectURL(blob));
-    if (opts?.persist !== false && !idbPut(id, blob)) warnBigFile(blob.size);
+    if (opts?.persist !== false) {
+      if (blob.size > MAX_PERSIST_BYTES) warnBigFile(blob.size);
+      else void idbPut(id, blob).then((ok) => { if (!ok) warnPersistFailed(); });
+    }
+  }
+
+  /** C-04: marca o arquivo como retido pro undo (não apaga nada ainda). */
+  retain(id: string) {
+    if (this.blobs.has(id)) this.retained.add(id);
+  }
+
+  isRetained(id: string) {
+    return this.retained.has(id);
+  }
+
+  retainedIds(): string[] {
+    return [...this.retained];
+  }
+
+  /** volta a ser mídia normal (undo restaurou / outra edição usa o arquivo) */
+  unretain(id: string) {
+    this.retained.delete(id);
   }
 
   drop(id: string) {
@@ -75,6 +132,7 @@ class MediaRegistry {
     this.urls.delete(id);
     this.blobs.delete(id);
     this.cachedMetas.delete(id);
+    this.retained.delete(id);
     idbDel(id);
   }
 
@@ -172,16 +230,18 @@ class MediaRegistry {
     }
 
     if (!meta) {
-      // Fallback seguro de emergência
+      // A-11: arquivo que nenhum probe abriu entra MARCADO como
+      // indecodificável — a UI avisa "não abre neste navegador" em vez de
+      // fingir mídia boa com duração/dimensão inventadas que não toca
       const cleanName = name.toLowerCase().trim();
       const isImg = /\.(png|jpe?g|jfif|webp|gif|avif|bmp|svg|tiff?|heic)$/i.test(cleanName);
       const isAud = /\.(mp3|wav|ogg|m4a|aac|flac|opus|wma|aiff?)$/i.test(cleanName);
       if (isImg || kind === "image") {
-        meta = { id, name, kind: "image", duration: 4.8, width: 1080, height: 1080, thumbnail: "", source: "local" };
+        meta = { id, name, kind: "image", duration: 4.8, width: 0, height: 0, thumbnail: "", source: "local", decodeError: true };
       } else if (isAud || kind === "audio") {
-        meta = { id, name, kind: "audio", duration: 10, width: 0, height: 0, source: "local" };
+        meta = { id, name, kind: "audio", duration: 0, width: 0, height: 0, source: "local", decodeError: true };
       } else {
-        meta = { id, name, kind: "video", duration: 5, width: 1920, height: 1080, thumbnail: "", source: "local" };
+        meta = { id, name, kind: "video", duration: 0, width: 0, height: 0, thumbnail: "", source: "local", decodeError: true };
       }
     }
 
@@ -192,12 +252,18 @@ class MediaRegistry {
   /** Revincula mídia ausente após recarregar a página */
   async relink(id: string, file: File | Blob): Promise<MediaMeta | null> {
     this.put(id, file);
-    const old = this.cachedMetas.get(id);
-    const kind = this.guessKind(file, old?.name ?? "mídia");
+    // A-11: quem manda é o arquivo NOVO (nome e tipo dele), não o nome
+    // antigo guardado — relink com outro formato reclassifica certo
+    const name = file instanceof File ? file.name : (this.cachedMetas.get(id)?.name ?? "mídia");
+    const kind = this.guessKind(file, name);
     let meta: MediaMeta;
-    if (kind === "image") meta = await this.probeImage(id, old?.name ?? "imagem", file);
-    else if (kind === "video") meta = await this.probeVideo(id, old?.name ?? "vídeo", this.urls.get(id)!);
-    else meta = await this.probeAudio(id, old?.name ?? "áudio", this.urls.get(id)!, file);
+    try {
+      if (kind === "image") meta = await this.probeImage(id, name, file);
+      else if (kind === "video") meta = await this.probeVideo(id, name, this.urls.get(id)!);
+      else meta = await this.probeAudio(id, name, this.urls.get(id)!, file);
+    } catch {
+      meta = { id, name, kind, duration: 0, width: 0, height: 0, source: "local", decodeError: true };
+    }
     this.cachedMetas.set(id, meta);
     return meta;
   }
@@ -212,7 +278,24 @@ class MediaRegistry {
     });
     const thumbnail = thumbFromImage(img);
     URL.revokeObjectURL(url);
-    return { id, name, kind: "image", duration: 4.8, width: img.naturalWidth || 1080, height: img.naturalHeight || 1080, thumbnail, source: "local" };
+    if (!img.naturalWidth || !img.naturalHeight) throw new Error("imagem sem dimensão");
+    // A-11: GIF animado entra com a duração real do loop e selo animated
+    if (/\.gif$/i.test(name) || blob.type === "image/gif") {
+      try {
+        const info = gifInfo(new Uint8Array(await blob.arrayBuffer()));
+        if (info.frames > 1) {
+          return {
+            id, name, kind: "image",
+            duration: info.duration > 0 ? info.duration : 4.8,
+            width: img.naturalWidth, height: img.naturalHeight, thumbnail, source: "local",
+            animated: true,
+          };
+        }
+      } catch {
+        /* cai no caminho estático */
+      }
+    }
+    return { id, name, kind: "image", duration: 4.8, width: img.naturalWidth, height: img.naturalHeight, thumbnail, source: "local" };
   }
 
   private async probeVideo(id: string, name: string, url: string): Promise<MediaMeta> {
@@ -228,8 +311,8 @@ class MediaRegistry {
     } catch {}
 
     let duration = 0;
-    let width = 1920;
-    let height = 1080;
+    let width = 0;
+    let height = 0;
     let thumbnail = "";
 
     try {
@@ -307,8 +390,9 @@ class MediaRegistry {
     }
 
     // Se duration ainda for <= 0, extrai a duração exata da trilha de áudio
+    // (A-11: duração real de exatamente 5,0s NÃO é sobrescrita)
     const blob = this.blobs.get(id);
-    if ((duration <= 0 || duration === 5) && blob) {
+    if (duration <= 0 && blob) {
       try {
         const audioBuf = await decodeAudioOf(blob, 5);
         if (audioBuf && audioBuf.duration > 0) {
@@ -317,7 +401,9 @@ class MediaRegistry {
       } catch {}
     }
 
-    if (duration <= 0) duration = 5;
+    // A-11: sem duração e sem quadro de vídeo = indecodificável aqui;
+    // lança pro importFile tentar outro tipo ou marcar decodeError
+    if (duration <= 0 || width <= 0 || height <= 0) throw new Error("vídeo indecodificável");
 
     let peaks: number[] | undefined;
     try {
@@ -352,7 +438,7 @@ class MediaRegistry {
       peaks = undefined;
     }
 
-    if (duration <= 0) duration = 10;
+    if (duration <= 0) throw new Error("áudio indecodificável"); // A-11
     return { id, name, kind: "audio", duration, width: 0, height: 0, peaks, source: "local" };
   }
 }

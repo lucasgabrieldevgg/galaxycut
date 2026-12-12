@@ -110,7 +110,9 @@ export function GalaxyCutApp() {
 
   async function openProject(id: string) {
     // 1) no app de desktop, o DISCO tem prioridade se for mais fresco (autosave do crash)
-    let snap = projects.loadProject(id);
+    // A-12: snapshot inválido/corrompido é recusado com explicação — nada abre quebrado
+    const localRes = projects.loadProjectResult(id);
+    let snap = localRes.ok ? localRes.snapshot : null;
     let fromDiskAt = 0;
     if (desktop) {
       const disk = await loadDiskProject(id);
@@ -131,11 +133,17 @@ export function GalaxyCutApp() {
       }
     }
     if (!snap) {
-      toast.error(tr("app.openFail"));
+      if (!localRes.ok && localRes.reason !== "missing")
+        toast.error(tr("app.openInvalid"), { description: tr("app.openInvalidDesc") });
+      else toast.error(tr("app.openFail"));
       return;
     }
     setActiveProject(id);
-    useProject.getState().loadSnapshot(snap);
+    if (!useProject.getState().loadSnapshot(snap)) {
+      toast.error(tr("app.openInvalid"), { description: tr("app.openInvalidDesc") });
+      setActiveProject(null);
+      return;
+    }
     setRoute("editor");
     // recupera os ARQUIVOS (IndexedDB no navegador; disco no app)
     const hydrated = await rehydrateMedia(snap.media);
@@ -160,13 +168,18 @@ export function GalaxyCutApp() {
   function newProjectWithFormat(fmt: { w: number; h: number }, title: string) {
     setNewOpen(false);
     const card = projects.createProject(title || undefined, fmt);
+    if (projects.getSavedAt(card.id) == null) {
+      toast.error(tr("ed.saveError"), { description: tr("ed.saveErrorDesc"), duration: 12000 });
+      return;
+    }
     void openProject(card.id);
   }
 
   function exitToHome() {
     engine.pause();
     usePlayback.getState().setPlaying(false);
-    saveToStorage(); // garante o projeto salvo antes de sair
+    const res = saveToStorage(); // garante o projeto salvo antes de sair
+    if (res && !res.ok) toast.error(tr("ed.saveError"), { description: tr("ed.saveErrorDesc"), duration: 12000 });
     void saveToDisk(false); // app: grava projeto.json no disco também
     setActiveProject(null);
     setRoute("home");
@@ -220,13 +233,14 @@ export function GalaxyCutApp() {
     }
 
     const name = mode === "copy" ? `${payload.name} (cópia)`.slice(0, 60) : payload.name.slice(0, 60);
-    projects.saveProjectSnapshot(id, {
+    const saved = projects.saveProjectSnapshot(id, {
       project: { ...payload.project, name },
       tracks: payload.tracks,
       clips: payload.clips,
       media: payload.media,
       folders: payload.folders,
     });
+    if (!saved.ok) toast.error(tr("ed.saveError"), { description: tr("ed.saveErrorDesc"), duration: 12000 });
 
     // v9.2: herda sid/oid na cópia local — os links gerados daqui pra frente
     // devolvem o mesmo id (é isso que fecha o ciclo com quem compartilhou)

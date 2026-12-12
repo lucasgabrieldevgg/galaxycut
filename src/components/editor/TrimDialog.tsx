@@ -420,24 +420,17 @@ function TrimDialogInner({
       const st = useProject.getState();
       // lembra a seleção na mídia (reabrir = voltar de onde parou)
       st.updateMedia(mediaId, { parts: usable.map((p) => ({ inPoint: p.inPt, outPoint: p.outPt })) });
+      // M-14: uma operação só (1 undo), partes extra logo depois da
+      // âncora empurrando os seguintes — sem sobreposição
       const anchor = anchorClipId ? st.clips.find((c) => c.id === anchorClipId) : null;
+      const n = st.applyTrimParts(
+        mediaId,
+        usable.map((p) => ({ inPoint: p.inPt, outPoint: p.outPt })),
+        anchor && anchor.mediaId === mediaId ? anchor.id : null
+      );
       if (anchor && anchor.mediaId === mediaId) {
-        // 1ª parte ajusta o PRÓPRIO clipe da timeline (não destrutivo: só in/out)
-        const sp = anchor.speed || 1;
-        st.updateClip(anchor.id, {
-          inPoint: usable[0].inPt,
-          outPoint: usable[0].outPt,
-          duration: (usable[0].outPt - usable[0].inPt) / sp,
-        });
-        // partes extra viram clipes novos logo depois
-        for (const p of usable.slice(1)) st.addClipFromMedia(mediaId, { inPoint: p.inPt, outPoint: p.outPt });
-        toast.success(usable.length > 1 ? t("trim.updatedMany", { n: usable.length }) : t("trim.updated"));
+        toast.success(n > 1 ? t("trim.updatedMany", { n }) : t("trim.updated"));
       } else {
-        let n = 0;
-        for (const p of usable) {
-          st.addClipFromMedia(mediaId, { inPoint: p.inPt, outPoint: p.outPt });
-          n++;
-        }
         toast.success(n > 1 ? t("trim.addedMany", { n }) : t("trim.added"));
       }
       onOpenChange(false);

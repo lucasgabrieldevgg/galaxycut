@@ -145,7 +145,9 @@ export function TransformVoiceDialog({ open, onOpenChange }: { open: boolean; on
       onOpenChange(false);
     } catch (err) {
       console.error(err);
-      toast.error(t("vt.fail"), { description: t("vt.failDesc") });
+      toast.error(t("vt.fail"), {
+        description: err instanceof Error && err.message ? err.message : t("vt.failDesc"),
+      });
     } finally {
       setBusy(false);
       setProgress(0);

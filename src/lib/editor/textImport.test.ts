@@ -14,7 +14,7 @@ describe("parseTimecode", () => {
   it("rejeita lixo sem explodir", () => {
     expect(parseTimecode("abc")).toBeNull();
     expect(parseTimecode("")).toBeNull();
-    expect(parseTimecode("00:00")).toBeNull();
+    expect(parseTimecode("00:00")).toBe(0); // B-02: VTT sem milissegundos é válido
   });
 });
 

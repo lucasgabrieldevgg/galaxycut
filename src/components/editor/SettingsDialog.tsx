@@ -81,6 +81,8 @@ export function SettingsDialog({ open, onOpenChange }: { open: boolean; onOpenCh
                   </div>
                 </div>
 
+                <PreviewQualitySection />
+
                 <GeneralSwitches />
 
                 {/* atualizações: coisa do APP (no navegador o site se atualiza sozinho) */}
@@ -391,6 +393,9 @@ function StockKeysTab() {
       <p className="rounded-lg border border-[#232d3d] bg-[#0e1320] p-3 text-[11px] leading-relaxed text-zinc-500">
         {t("st.apiNote")}
       </p>
+      <p className="rounded-lg border border-amber-500/30 bg-amber-500/10 p-3 text-[11px] leading-relaxed text-amber-200/90">
+        {t("st.apiPlainWarn")}
+      </p>
       <div>
         <Label className="mb-1 block text-[11px] text-zinc-400">{t("st.pexelsKey")}</Label>
         <Input
@@ -587,6 +592,40 @@ function ShortcutsTab() {
           {!groups.length && <p className="py-6 text-center text-xs text-zinc-600">{t("st.scNone")}</p>}
         </div>
       </ScrollArea>
+    </div>
+  );
+}
+
+/** P-03: qualidade do preview (auto = adaptativa pra PC fraco) */
+function PreviewQualitySection() {
+  const t = useT();
+  const quality = useSettings((s) => s.previewQuality);
+  const options: { id: "auto" | "full" | "half" | "quarter"; label: string }[] = [
+    { id: "auto", label: t("st.previewAuto") },
+    { id: "full", label: t("st.previewFull") },
+    { id: "half", label: "1/2" },
+    { id: "quarter", label: "1/4" },
+  ];
+  return (
+    <div>
+      <p className="mb-1.5 text-xs font-medium text-zinc-300">{t("st.previewQuality")}</p>
+      <div className="grid grid-cols-4 gap-1.5">
+        {options.map((o) => (
+          <button
+            key={o.id}
+            type="button"
+            onClick={() => useSettings.getState().set({ previewQuality: o.id })}
+            className={`rounded-md border px-2 py-1.5 text-[11px] transition ${
+              quality === o.id
+                ? "border-[var(--gc-accent)] bg-[var(--gc-accent-10)] text-[var(--gc-accent)] font-semibold"
+                : "border-[#2a3546] text-zinc-400 hover:border-[#3a4759] hover:text-zinc-200"
+            }`}
+          >
+            {o.label}
+          </button>
+        ))}
+      </div>
+      <p className="mt-1 text-[10px] text-zinc-500">{t("st.previewQualityHint")}</p>
     </div>
   );
 }

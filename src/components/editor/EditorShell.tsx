@@ -4,7 +4,8 @@
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from "@/components/ui/resizable";
 import { useIsMobile } from "@/hooks/use-mobile";
-import { useProject, usePlayback, saveToStorage } from "@/lib/editor/store";
+import { useProject, usePlayback, saveToStorage, currentSnapshot } from "@/lib/editor/store";
+import { downloadProjectBackup } from "@/lib/editor/projects";
 import { engine } from "@/lib/editor/playback";
 import { actionForEvent } from "@/lib/editor/shortcuts";
 import { useSubtitleJob } from "@/lib/editor/subtitles";
@@ -14,29 +15,83 @@ import { isDesktopBuild } from "@/lib/editor/desktop";
 import { toast } from "sonner";
 import { useT, t as tr } from "@/lib/editor/i18n";
 import { Loader2, Maximize2 } from "lucide-react";
+import dynamic from "next/dynamic";
 import { TopBar } from "./TopBar";
 import { MediaPanel } from "./MediaPanel";
 import { PreviewStage } from "./PreviewStage";
 import { Inspector } from "./Inspector";
 import { Timeline } from "./Timeline";
-import { ExportDialog } from "./ExportDialog";
-import { TransformVoiceDialog } from "./TransformVoiceDialog";
-import { TrimDialog } from "./TrimDialog";
+import { CommandPalette } from "./CommandPalette";
+import { ClipAiActions } from "./ClipAiActions";
+import { shuttleLabel } from "@/lib/editor/shuttle";
+import { buildVtt } from "@/lib/editor/captionTools";
+
+// Fase 3 (code-splitting): diálogos pesados só baixam quando abrem —
+// o editor abre sem carregar exportador/transformação/busca de legenda.
+const ExportDialog = dynamic(() => import("./ExportDialog").then((m) => m.ExportDialog), { ssr: false });
+const TransformVoiceDialog = dynamic(() => import("./TransformVoiceDialog").then((m) => m.TransformVoiceDialog), { ssr: false });
+const TrimDialog = dynamic(() => import("./TrimDialog").then((m) => m.TrimDialog), { ssr: false });
+const CaptionSearchDialog = dynamic(() => import("./CaptionSearchDialog").then((m) => m.CaptionSearchDialog), { ssr: false });
+const ShortsWizardDialog = dynamic(() => import("./ShortsWizardDialog").then((m) => m.ShortsWizardDialog), { ssr: false });
+const GuidedShort = dynamic(() => import("./GuidedShort").then((m) => m.GuidedShort), { ssr: false });
+const TemplatesDialog = dynamic(() => import("./TemplatesDialog").then((m) => m.TemplatesDialog), { ssr: false });
+const TtsDialog = dynamic(() => import("./TtsDialog").then((m) => m.TtsDialog), { ssr: false });
+const BeatSyncDialog = dynamic(() => import("./BeatSyncDialog").then((m) => m.BeatSyncDialog), { ssr: false });
 
 export function EditorShell({ onExit }: { onExit: () => void }) {
   const t = useT();
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const [exportOpen, setExportOpen] = useState(false);
   const [transformOpen, setTransformOpen] = useState(false);
+  const [paletteOpen, setPaletteOpen] = useState(false);
+  const [captionSearchOpen, setCaptionSearchOpen] = useState(false);
+  const [wizardOpen, setWizardOpen] = useState(false);
+  const [guidedOpen, setGuidedOpen] = useState(false);
+  const [templatesOpen, setTemplatesOpen] = useState(false);
+  const [ttsOpen, setTtsOpen] = useState(false);
+  const [beatOpen, setBeatOpen] = useState(false);
+  const hasClip = useProject((s) => !!s.selectedId);
   const isMobile = useIsMobile();
   // o projeto (e as mídias do IndexedDB) já foi carregado pela home antes de chegar aqui
 
   // autosave com debounce (navegador/IndexedDB)
+  // C-03: falha de cota avisa UMA vez por episódio (com caminho de
+  // recuperação), em vez de silêncio — o indicador da TopBar fica em erro
+  // até um salvamento de verdade acontecer.
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout>;
-    const unsub = useProject.subscribe(() => {
+    let warned = false;
+    const run = () => {
+      const res = saveToStorage();
+      if (res && !res.ok && !warned) {
+        warned = true;
+        toast.error(tr(res.reason === "invalid" ? "ed.saveInvalid" : "ed.saveError"), {
+          description: tr("ed.saveErrorDesc"),
+          duration: 12000,
+          action: {
+            label: tr("ed.exportBackup"),
+            onClick: () => downloadProjectBackup(currentSnapshot()),
+          },
+        });
+      } else if (res?.ok) {
+        warned = false;
+      }
+    };
+    // P-01: só agenda quando o PROJETO muda (seleção/playhead não
+    // disparam stringify completo); o debounce já empurra pra depois do
+    // arraste, então o autosave não roda no meio do drag
+    let lastRefs = useProject.getState();
+    const unsub = useProject.subscribe((state) => {
+      if (
+        state.clips === lastRefs.clips &&
+        state.tracks === lastRefs.tracks &&
+        state.project === lastRefs.project &&
+        state.media === lastRefs.media &&
+        state.folders === lastRefs.folders
+      ) return;
+      lastRefs = state;
       clearTimeout(timer);
-      timer = setTimeout(saveToStorage, 800);
+      timer = setTimeout(run, 800);
     });
     return () => {
       unsub();
@@ -70,11 +125,83 @@ export function EditorShell({ onExit }: { onExit: () => void }) {
     return () => window.removeEventListener("galaxycut:openexport", openExport);
   }, []);
 
+  // Fase 3: executa um comando da paleta Ctrl+K (e dos eventos globais)
+  const runCommand = (id: string) => {
+    const st = useProject.getState();
+    const pb = usePlayback.getState();
+    const fire = (name: string, detail?: unknown) =>
+      window.dispatchEvent(new CustomEvent(name, { detail }));
+    switch (id) {
+      case "shortsWizard": setWizardOpen(true); break;
+      case "guidedShort": setGuidedOpen(true); break;
+      case "templates": setTemplatesOpen(true); break;
+      case "tts": setTtsOpen(true); break;
+      case "bgRemove": fire("galaxycut:bgremove"); break;
+      case "subtitles": useSubtitleJob.getState().setOpen(true); break;
+      case "captionSearch": setCaptionSearchOpen(true); break;
+      case "exportSrt":
+      case "exportVtt": {
+        void (async () => {
+          const { buildSrt, downloadBlob, sanitizeName } = await import("@/lib/editor/exporter");
+          const isVtt = id === "exportVtt";
+          const body = isVtt ? buildVtt(st.clips) : buildSrt(st.project, st.clips);
+          if (!body.trim()) { toast.info(tr("ex.srtEmpty")); return; }
+          downloadBlob(
+            new Blob([body], { type: "text/plain;charset=utf-8" }),
+            `${sanitizeName(st.project.name)}.${isVtt ? "vtt" : "srt"}`
+          );
+          toast.success(tr(isVtt ? "cap.vttDone" : "ex.srtDone"));
+        })();
+        break;
+      }
+      case "split": st.splitAt(pb.playhead); engine.markDirty(); break;
+      case "duplicate": if (st.selectedId) st.duplicateClip(st.selectedId); break;
+      case "delete": if (st.selectedId) { st.deleteClip(st.selectedId); engine.markDirty(); } break;
+      case "silence": fire("galaxycut:opensilence"); break;
+      case "beatSync": setBeatOpen(true); break;
+      case "autoReframe": fire("galaxycut:reframe"); break;
+      case "undo": st.undo(); break;
+      case "redo": st.redo(); break;
+      case "playPause": engine.toggle(); break;
+      case "shuttleFwd": { const r = engine.shuttle(1); if (r) toast.info(tr("cp.shuttle", { r: shuttleLabel(r) })); break; }
+      case "shuttleBack": { const r = engine.shuttle(-1); if (r) toast.info(tr("cp.shuttle", { r: shuttleLabel(r) })); break; }
+      case "goHome": engine.seek(0); break;
+      case "goEnd": engine.seek(pb.duration); break;
+      case "export": setExportOpen(true); break;
+      case "save": { const res = saveToStorage(); if (!res || res.ok) toast.success(tr("ed.saved")); break; }
+      case "settings": fire("galaxycut:opensettings"); break;
+    }
+  };
+
+  // eventos globais que abrem as ferramentas da Fase 3/4/5
+  useEffect(() => {
+    const map: Record<string, () => void> = {
+      "galaxycut:openpalette": () => setPaletteOpen(true),
+      "galaxycut:openshortswizard": () => setWizardOpen(true),
+      "galaxycut:openguided": () => setGuidedOpen(true),
+      "galaxycut:opentemplates": () => setTemplatesOpen(true),
+      "galaxycut:opentts": () => setTtsOpen(true),
+      "galaxycut:openbeatsync": () => setBeatOpen(true),
+      "galaxycut:opencaptionsearch": () => setCaptionSearchOpen(true),
+    };
+    for (const [name, fn] of Object.entries(map)) window.addEventListener(name, fn);
+    return () => { for (const [name, fn] of Object.entries(map)) window.removeEventListener(name, fn); };
+  }, []);
+
   // atalhos de teclado — EDITÁVEIS nas Configurações → Atalhos
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const el = e.target as HTMLElement;
-      if (el && (el.tagName === "INPUT" || el.tagName === "TEXTAREA" || el.isContentEditable)) return;
+      if (el && (el.tagName === "INPUT" || el.tagName === "TEXTAREA" || el.tagName === "SELECT" || el.isContentEditable)) {
+        // exceção: Ctrl+K abre a paleta de qualquer lugar (padrão universal)
+        if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k" && !e.shiftKey) {
+          e.preventDefault();
+          setPaletteOpen(true);
+        }
+        return;
+      }
+      // M-13: espaço com botão focado é clique do botão, não play/pause
+      if ((e.key === " " || e.key === "Enter") && el && (el.tagName === "BUTTON" || el.getAttribute("role") === "button")) return;
       const action = actionForEvent(e);
       if (!action) return;
       const st = useProject.getState();
@@ -106,10 +233,24 @@ export function EditorShell({ onExit }: { onExit: () => void }) {
         case "duplicate":
           if (st.selectedId) st.duplicateClip(st.selectedId);
           break;
-        case "save":
-          saveToStorage();
-          toast.success(t("ed.saved"));
+        case "save": {
+          // C-03: só diz "salvo" se salvou de verdade
+          const res = saveToStorage();
+          if (!res || res.ok) {
+            if (res?.ok && res.degraded) toast.warning(t("ed.saveDegraded"), { description: t("ed.saveDegradedDesc") });
+            else toast.success(t("ed.saved"));
+          } else {
+            toast.error(t(res.reason === "invalid" ? "ed.saveInvalid" : "ed.saveError"), {
+              description: t("ed.saveErrorDesc"),
+              duration: 12000,
+              action: {
+                label: t("ed.exportBackup"),
+                onClick: () => downloadProjectBackup(currentSnapshot()),
+              },
+            });
+          }
           break;
+        }
         case "export":
           setExportOpen(true);
           break;
@@ -171,6 +312,23 @@ export function EditorShell({ onExit }: { onExit: () => void }) {
           break;
         case "settings":
           window.dispatchEvent(new CustomEvent("galaxycut:opensettings"));
+          break;
+        case "commandPalette":
+        case "help":
+          setPaletteOpen(true);
+          break;
+        case "shuttleFwd": {
+          const r = engine.shuttle(1);
+          if (r) toast.info(t("cp.shuttle", { r: shuttleLabel(r) }));
+          break;
+        }
+        case "shuttleBack": {
+          const r = engine.shuttle(-1);
+          if (r) toast.info(t("cp.shuttle", { r: shuttleLabel(r) }));
+          break;
+        }
+        case "shuttleStop":
+          engine.shuttleStop();
           break;
         case "selectAll":
           if (st.clips.length) {
@@ -246,6 +404,14 @@ export function EditorShell({ onExit }: { onExit: () => void }) {
       <ExportDialog open={exportOpen} onOpenChange={setExportOpen} />
       <TransformVoiceDialog open={transformOpen} onOpenChange={setTransformOpen} />
       <TrimDialog />
+      <CommandPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} onRun={runCommand} hasClip={hasClip} />
+      {captionSearchOpen && <CaptionSearchDialog open={captionSearchOpen} onClose={() => setCaptionSearchOpen(false)} />}
+      {wizardOpen && <ShortsWizardDialog open={wizardOpen} onClose={() => setWizardOpen(false)} />}
+      {guidedOpen && <GuidedShort open={guidedOpen} onClose={() => setGuidedOpen(false)} />}
+      {templatesOpen && <TemplatesDialog open={templatesOpen} onClose={() => setTemplatesOpen(false)} />}
+      {ttsOpen && <TtsDialog open={ttsOpen} onClose={() => setTtsOpen(false)} />}
+      {beatOpen && <BeatSyncDialog open={beatOpen} onClose={() => setBeatOpen(false)} />}
+      <ClipAiActions />
       <SubtitleMiniBar />
     </div>
   );

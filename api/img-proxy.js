@@ -4,17 +4,26 @@
 // aba Mídia, e resultados de busca cujo host não manda cabeçalho CORS.
 //
 // Limites de segurança:
-//  - só GET, só http/https;
+//  - só GET, só http/https, sem credenciais embutidas na URL;
 //  - só content-type image/* (nada de proxy genérico);
-//  - máximo 25 MB e 10 segundos;
+//  - máximo 25 MB (teto aplicado DURANTE a leitura do corpo) e 10 segundos;
 //  - redirect MANUAL (até 5 saltos) validando CADA salto;
-//  - PROTEÇÃO SSRF: o host tem que resolver para IP público — loopback, rede
-//    privada, link-local (inclui o metadata 169.254.169.254) e IPv6 local/ULA
-//    são recusados. Sem isso o proxy virava scanner da rede interna.
+//  - PROTEÇÃO SSRF com PINAGEM DE IP: o host é resolvido UMA vez, todos os
+//    endereços são validados (loopback, rede privada, link-local incluindo
+//    o metadata 169.254.169.254, IPv6 local/ULA e faixas de documentação são
+//    recusados) e a conexão é feita DIRETO no IP validado — o hostname só
+//    vai no Host e no SNI do TLS. Sem isso, validar e depois buscar pelo
+//    nome (fetch) resolvia o DNS uma 2ª vez e um TTL 0 trocava o destino
+//    pra rede interna entre a checagem e a conexão (DNS rebinding/TOCTOU).
+//  - resposta com CSP sandbox + nosniff: SVG com <script> servido na origem
+//    não executa ao abrir a URL direto (como <img>/blob continua normal).
 // Não é raspagem: baixa a URL que o PRÓPRIO usuário arrastou/escolheu.
 
 const dns = require("node:dns").promises;
+const http = require("node:http");
+const https = require("node:https");
 const net = require("node:net");
+const zlib = require("node:zlib");
 
 const MAX_BYTES = 25 * 1024 * 1024;
 const TIMEOUT_MS = 10_000;
@@ -36,7 +45,10 @@ function ipv4Blocked(ip) {
   if (a === 169 && b === 254) return true; // 169.254/16 (link-local + metadata)
   if (a === 172 && b >= 16 && b <= 31) return true; // 172.16/12
   if (a === 192 && b === 0 && c === 0) return true; // 192.0.0/24
+  if (a === 192 && b === 0 && c === 2) return true; // 192.0.2/24 (documentação)
   if (a === 192 && b === 168) return true; // 192.168/16
+  if (a === 198 && b === 51 && c === 100) return true; // 198.51.100/24 (documentação)
+  if (a === 203 && b === 0 && c === 113) return true; // 203.0.113/24 (documentação)
   if (a === 100 && b >= 64 && b <= 127) return true; // 100.64/10 (CGNAT)
   if (a === 198 && (b === 18 || b === 19)) return true; // 198.18/15
   if (a >= 224) return true; // multicast + reservado + broadcast
@@ -74,6 +86,9 @@ function ipv6Blocked(ip) {
   if ((a & 0xfe00) === 0xfc00) return true; // fc00::/7 (ULA)
   if ((a & 0xffc0) === 0xfe80) return true; // fe80::/10 (link-local)
   if ((a & 0xff00) === 0xff00) return true; // ff00::/8 (multicast)
+  if (a === 0x2001 && b === 0x0db8) return true; // 2001:db8::/32 (documentação)
+  if (a === 0x2001 && b === 0x0000) return true; // 2001::/32 (Teredo, embute IPv4)
+  if (a === 0x0100 && b === 0 && g[2] === 0 && g[3] === 0) return true; // 100::/64 (discard)
   const v4 = (hi, lo) => `${hi >> 8}.${hi & 255}.${lo >> 8}.${lo & 255}`;
   if (g[0] === 0 && g[1] === 0 && g[2] === 0 && g[3] === 0 && g[4] === 0 && g[5] === 0xffff) {
     return ipv4Blocked(v4(g[6], g[7])); // ::ffff:a.b.c.d
@@ -84,30 +99,138 @@ function ipv6Blocked(ip) {
   return false;
 }
 
-/** O host resolve para IP público? */
-async function hostIsPublic(hostname) {
+function ipBlocked(address) {
+  return net.isIPv4(address) ? ipv4Blocked(address) : ipv6Blocked(address);
+}
+
+/**
+ * Resolve o host UMA vez e valida TODOS os endereços. Devolve os endereços
+ * validados pra conexão pinada — quem chama NÃO resolve de novo.
+ * Um único endereço privado na resposta já barra o host inteiro (senão o
+ * cliente poderia escolher justamente o endereço interno).
+ */
+async function resolvePublic(hostname, lookup) {
   const h = hostname.toLowerCase().replace(/^\[|\]$/g, "");
   if (BLOCKED_HOSTS.has(h)) return { ok: false, error: "blocked_host" };
   if (BLOCKED_HOST_SUFFIX.some((s) => h.endsWith(s))) return { ok: false, error: "blocked_host" };
   if (net.isIP(h)) {
-    const bad = net.isIPv4(h) ? ipv4Blocked(h) : ipv6Blocked(h);
-    return bad ? { ok: false, error: "blocked_ip" } : { ok: true };
+    return ipBlocked(h)
+      ? { ok: false, error: "blocked_ip" }
+      : { ok: true, addrs: [{ address: h, family: net.isIPv4(h) ? 4 : 6 }] };
   }
   let addrs;
   try {
-    addrs = await dns.lookup(h, { all: true });
+    addrs = await lookup(h);
   } catch {
     return { ok: false, error: "dns_failed" };
   }
   if (!addrs || !addrs.length) return { ok: false, error: "dns_failed" };
   for (const a of addrs) {
-    const bad = net.isIPv4(a.address) ? ipv4Blocked(a.address) : ipv6Blocked(a.address);
-    if (bad) return { ok: false, error: "blocked_ip" };
+    if (!net.isIP(a.address) || ipBlocked(a.address)) return { ok: false, error: "blocked_ip" };
   }
-  return { ok: true };
+  return { ok: true, addrs };
 }
 
-module.exports = async (req, res) => {
+/** GET conectado direto no IP validado; hostname só no Host e no SNI. */
+function pinnedRequestOnce(url, addr, signal) {
+  return new Promise((resolve, reject) => {
+    const isHttps = url.protocol === "https:";
+    const hostname = url.hostname.replace(/^\[|\]$/g, "");
+    const req = (isHttps ? https : http).request(
+      {
+        host: addr.address,
+        family: addr.family,
+        port: url.port ? Number(url.port) : isHttps ? 443 : 80,
+        path: url.pathname + url.search,
+        method: "GET",
+        signal,
+        // SNI + verificação do certificado pelo NOME original (nunca pelo IP);
+        // pra IP literal, o certificado precisa valer pro próprio IP
+        servername: net.isIP(hostname) ? undefined : hostname,
+        headers: {
+          host: url.host,
+          // user-agent de browser comum: alguns CDNs recusam clientes genéricos
+          "user-agent": BROWSER_UA,
+          accept: "image/*,*/*;q=0.8",
+          "accept-encoding": "gzip, deflate, br",
+        },
+      },
+      (res) => {
+        resolve({
+          status: res.statusCode ?? 0,
+          headers: {
+            get: (name) => {
+              const v = res.headers[String(name).toLowerCase()];
+              return Array.isArray(v) ? v.join(", ") : (v ?? null);
+            },
+          },
+          /** lê o corpo com teto DURANTE o stream (chunked não estoura a RAM) */
+          readBody: (limit) =>
+            new Promise((resBody, rejBody) => {
+              // o fetch antigo descomprimia sozinho; aqui o teto vale pro
+              // corpo JÁ descomprimido (gzip de imagem não vira bomba)
+              const enc = String(res.headers["content-encoding"] ?? "").toLowerCase();
+              const decoder =
+                enc === "gzip" || enc === "x-gzip"
+                  ? zlib.createGunzip()
+                  : enc === "deflate"
+                    ? zlib.createInflate()
+                    : enc === "br"
+                      ? zlib.createBrotliDecompress()
+                      : null;
+              const stream = decoder ? res.pipe(decoder) : res;
+              const chunks = [];
+              let total = 0;
+              stream.on("data", (chunk) => {
+                total += chunk.length;
+                if (total > limit) {
+                  const err = new Error("too_large");
+                  err.code = "too_large";
+                  req.destroy();
+                  rejBody(err);
+                  return;
+                }
+                chunks.push(chunk);
+              });
+              stream.on("end", () => resBody(Buffer.concat(chunks)));
+              stream.on("error", rejBody);
+              res.on("error", rejBody);
+            }),
+          discard: () => {
+            res.destroy();
+            req.destroy();
+          },
+        });
+      }
+    );
+    req.on("error", reject);
+    req.end();
+  });
+}
+
+/** Tenta cada endereço validado até um conectar (erro antes da resposta). */
+async function pinnedRequest({ url, ip, family, addrs, signal }) {
+  const list = addrs && addrs.length ? addrs : [{ address: ip, family }];
+  let lastErr;
+  for (const addr of list) {
+    try {
+      return await pinnedRequestOnce(url, addr, signal);
+    } catch (err) {
+      lastErr = err;
+      if (signal && signal.aborted) throw err;
+    }
+  }
+  throw lastErr;
+}
+
+// costura de teste: DNS e transporte injetáveis (produção usa os reais)
+const realDeps = {
+  lookup: (h) => dns.lookup(h, { all: true }),
+  request: pinnedRequest,
+};
+let deps = realDeps;
+
+async function handler(req, res) {
   res.setHeader("Access-Control-Allow-Origin", "*");
   res.setHeader("Access-Control-Allow-Methods", "GET, OPTIONS");
   if (req.method === "OPTIONS") {
@@ -131,16 +254,21 @@ module.exports = async (req, res) => {
     res.status(400).json({ ok: false, error: "bad_protocol" });
     return;
   }
+  if (target.username || target.password) {
+    res.status(400).json({ ok: false, error: "bad_url" });
+    return;
+  }
 
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), TIMEOUT_MS);
   try {
-    // redirect MANUAL: cada salto é validado (host público + protocolo) antes
-    // de ser seguido — senão um redirect público vira ponte pra rede interna.
+    // redirect MANUAL: cada salto resolve+valida e conecta PINADO no IP
+    // validado daquele salto — redirect público não vira ponte pra rede
+    // interna, e rebinding não troca o destino entre checar e conectar.
     let current = target;
     let upstream = null;
     for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {
-      const check = await hostIsPublic(current.hostname);
+      const check = await resolvePublic(current.hostname, deps.lookup);
       if (!check.ok) {
         res.status(400).json({ ok: false, error: check.error });
         return;
@@ -150,18 +278,16 @@ module.exports = async (req, res) => {
         err.name = "AbortError";
         throw err;
       }
-      upstream = await fetch(current.toString(), {
-        method: "GET",
+      upstream = await deps.request({
+        url: current,
+        ip: check.addrs[0].address,
+        family: check.addrs[0].family,
+        addrs: check.addrs,
         signal: ctrl.signal,
-        redirect: "manual",
-        headers: {
-          // user-agent de browser comum: alguns CDNs recusam clientes genéricos
-          "user-agent": BROWSER_UA,
-          accept: "image/*,*/*;q=0.8",
-        },
       });
       if (!REDIRECT_CODES.includes(upstream.status)) break;
       const loc = upstream.headers.get("location");
+      upstream.discard();
       if (!loc) {
         res.status(502).json({ ok: false, error: "bad_redirect" });
         return;
@@ -177,6 +303,10 @@ module.exports = async (req, res) => {
         res.status(400).json({ ok: false, error: "bad_protocol" });
         return;
       }
+      if (next.username || next.password) {
+        res.status(400).json({ ok: false, error: "bad_url" });
+        return;
+      }
       current = next;
       upstream = null;
     }
@@ -186,34 +316,51 @@ module.exports = async (req, res) => {
     }
 
     const type = String(upstream.headers.get("content-type") ?? "");
-    if (!upstream.ok) {
+    if (upstream.status < 200 || upstream.status >= 300) {
+      upstream.discard();
       res.status(502).json({ ok: false, error: "upstream_" + upstream.status });
       return;
     }
     if (!type.startsWith("image/")) {
+      upstream.discard();
       res.status(415).json({ ok: false, error: "not_image", contentType: type });
       return;
     }
     const len = Number(upstream.headers.get("content-length") ?? 0);
     if (len > MAX_BYTES) {
+      upstream.discard();
       res.status(413).json({ ok: false, error: "too_large" });
       return;
     }
 
-    const buf = Buffer.from(await upstream.arrayBuffer());
-    if (buf.length > MAX_BYTES) {
-      res.status(413).json({ ok: false, error: "too_large" });
-      return;
-    }
+    const buf = await upstream.readBody(MAX_BYTES);
     res.setHeader("Content-Type", type);
     res.setHeader("Cache-Control", "public, max-age=86400");
+    // SVG com script não executa na origem; imagem em <img>/blob não muda
+    res.setHeader("Content-Security-Policy", "default-src 'none'; sandbox");
+    res.setHeader("X-Content-Type-Options", "nosniff");
     res.setHeader("X-GC-Origin", current.hostname);
     res.status(200).send(buf);
   } catch (err) {
+    if (err && err.code === "too_large") {
+      res.status(413).json({ ok: false, error: "too_large" });
+      return;
+    }
     const name = String((err && err.name) ?? "");
     const code = name === "AbortError" ? "timeout" : "fetch_failed";
     res.status(502).json({ ok: false, error: code });
   } finally {
     clearTimeout(timer);
   }
+}
+
+module.exports = handler;
+module.exports._internals = {
+  ipv4Blocked,
+  ipv6Blocked,
+  resolvePublic,
+  pinnedRequest,
+  setDepsForTests(next) {
+    deps = next ?? realDeps;
+  },
 };

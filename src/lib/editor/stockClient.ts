@@ -20,15 +20,26 @@ export interface StockItem {
 
 export type DurPreset = "any" | "short" | "mid" | "long" | "custom";
 
+/** M-11: busca nova cancela a anterior de verdade (fetch abortado,
+ *  não só resposta ignorada na UI) */
+let activeSearchCtrl: AbortController | null = null;
+
 /** fetch com tempo máximo — fonte lenta/caída não trava a busca */
 async function fetchT(url: string, init: RequestInit & { timeoutMs?: number } = {}) {
   const { timeoutMs = 9000, ...rest } = init;
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), timeoutMs);
+  const parent = activeSearchCtrl?.signal;
+  const onParentAbort = () => ctrl.abort();
+  if (parent) {
+    if (parent.aborted) ctrl.abort();
+    else parent.addEventListener("abort", onParentAbort, { once: true });
+  }
   try {
     return await fetch(url, { ...rest, signal: ctrl.signal });
   } finally {
     clearTimeout(timer);
+    parent?.removeEventListener("abort", onParentAbort);
   }
 }
 
@@ -359,10 +370,37 @@ export async function resolveStockPlayable(item: { id: string; url: string; prov
 }
 
 /** Baixa o arquivo direto da fonte (CORS). Se o host bloquear, abre em outra aba. */
+/** M-11/P-02: teto de download de stock — arquivo gigante não estoura a
+ *  RAM do PC fraco. 300MB cobre vídeo de stock legítimo com folga. */
+export const MAX_STOCK_BYTES = 300 * 1024 * 1024;
+
 export async function downloadStockFile(url: string): Promise<Blob> {
-  const r = await fetchT(url, { timeoutMs: 30000 });
+  const r = await fetchT(url, { timeoutMs: 120000 });
   if (!r.ok) throw new Error(`HTTP ${r.status}`);
-  return await r.blob();
+  const declared = Number(r.headers.get("content-length") || 0);
+  if (declared > MAX_STOCK_BYTES) {
+    throw new Error(`arquivo grande demais (${Math.round(declared / 1048576)}MB, teto ${MAX_STOCK_BYTES / 1048576}MB)`);
+  }
+  if (!r.body) {
+    const blob = await r.blob();
+    if (blob.size > MAX_STOCK_BYTES) throw new Error("arquivo grande demais");
+    return blob;
+  }
+  // lê em fluxo contando bytes — content-length mentiroso não passa
+  const reader = r.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    total += value.byteLength;
+    if (total > MAX_STOCK_BYTES) {
+      await reader.cancel().catch(() => {});
+      throw new Error("arquivo grande demais");
+    }
+    chunks.push(value);
+  }
+  return new Blob(chunks as BlobPart[], { type: r.headers.get("content-type") || "application/octet-stream" });
 }
 
 // ---------- fontes ----------
@@ -806,6 +844,9 @@ export async function searchStock(
 ): Promise<{ results: StockItem[]; translated: string | null; sources: StockSourceStatus[] }> {
   const q = (params.q ?? "").trim();
   if (!q) return { results: [], translated: null, sources: [] };
+  activeSearchCtrl?.abort();
+  const myCtrl = new AbortController();
+  activeSearchCtrl = myCtrl;
   const type = params.type;
   const page = Math.max(1, Math.min(10, params.page ?? 1));
   const dur = params.dur ?? "any";
@@ -877,6 +918,7 @@ export async function searchStock(
   }
 
   await Promise.all(jobs);
+  if (activeSearchCtrl === myCtrl) activeSearchCtrl = null;
 
   // ---- pós-filtro: duração + licença + orientação + relevância ----
   const tokens = [...new Set([...tokenize(q), ...(en ? tokenize(en) : [])])];

@@ -3,6 +3,7 @@
 // (nada de baixar outro arquivo e apagar o antigo — v7.1).
 "use client";
 
+import { t as tr } from "@/lib/editor/i18n";
 import { useEffect, useState } from "react";
 import { create } from "zustand";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -131,7 +132,7 @@ export function UpdateDialog() {
               type="button"
               onClick={() => {
                 navigator.clipboard.writeText("wget -qO- https://raw.githubusercontent.com/lucasgabrieldevgg/galaxycut/main/scripts/update.sh | bash");
-                toast.success("Comando de terminal copiado!");
+                toast.success(tr("msg.cmdCopied"));
               }}
               className="shrink-0 text-[var(--gc-accent)] hover:underline font-sans text-[10px]"
             >

@@ -14,7 +14,12 @@ import { Clip, ProjectMeta, clipEnd, fmtSrtTime } from "./types";
 import { GIFEncoder, quantize, applyPalette } from "gifenc";
 import { exportOffline, offlineSupported, OfflineProgressInfo, renderAudioMix } from "./exportEngine";
 
-export type VideoFormat = "mp4" | "webm9" | "webm8" | "mov" | "mkv" | "gif" | "wav" | "mp3" | "png" | "jpg";
+// C-01: só formatos que o projeto realmente gera. MP3/MOV/MKV/AVI saíram —
+// eram contêiner renomeado (WAV dentro de .mp3, MP4 dentro de .mov, WebM
+// dentro de .mkv). Sem encoder MP3 nem muxer MOV/MKV/AVI no projeto, a
+// opção honesta é não oferecer; MP4/WebM (Mediabunny), GIF
+// (gifenc), WAV (PCM próprio) e PNG/JPG (canvas) são de verdade.
+export type VideoFormat = "mp4" | "webm9" | "webm8" | "gif" | "wav" | "png" | "jpg";
 
 export interface ExportOptions {
   shortSide: number; // qualidade = menor lado da saída (240…4320)
@@ -25,6 +30,7 @@ export interface ExportOptions {
   duration?: number;
   /** v7.3: cancelamento — setar cancelled=true aborta o render na hora */
   cancel?: { cancelled: boolean };
+  onWarn?: (code: string) => void;
 }
 
 export type ExportProgress = (p: number, info?: OfflineProgressInfo) => void;
@@ -43,14 +49,6 @@ const MIME_BY_FORMAT: Record<string, { mime: string; ext: string }[]> = {
   ],
   webm9: [{ mime: "video/webm;codecs=vp9,opus", ext: "webm" }],
   webm8: [{ mime: "video/webm;codecs=vp8,opus", ext: "webm" }],
-  mov: [
-    { mime: 'video/mp4;codecs="avc1.640028,mp4a.40.2"', ext: "mov" },
-    { mime: "video/mp4", ext: "mov" },
-  ],
-  mkv: [
-    { mime: "video/webm;codecs=vp9,opus", ext: "mkv" },
-    { mime: 'video/mp4;codecs="avc1.640028,mp4a.40.2"', ext: "mkv" },
-  ],
 };
 
 export function listVideoFormats(): { id: VideoFormat; label: string; hint: string }[] {
@@ -58,8 +56,6 @@ export function listVideoFormats(): { id: VideoFormat; label: string; hint: stri
   out.push({ id: "mp4", label: "MP4", hint: "H.264 / AAC · Máxima compatibilidade (YouTube, Insta, TikTok, TV)" });
   out.push({ id: "webm9", label: "WebM (VP9)", hint: "VP9 / Opus · Alta compressão e qualidade para web" });
   out.push({ id: "webm8", label: "WebM (VP8)", hint: "VP8 / Opus · Compatibilidade web universal" });
-  out.push({ id: "mov", label: "MOV (QuickTime)", hint: "Apple QuickTime · Perfeito para edição e macOS" });
-  out.push({ id: "mkv", label: "MKV (Matroska)", hint: "Matroska Video · Preservação e múltiplos fluxos" });
   return out;
 }
 
@@ -74,34 +70,33 @@ export function canExport(): boolean {
   return listVideoFormats().length > 0;
 }
 
-/** rótulo curto do formato padrão (o que o botão Exportar mostra) */
-export function exportFormatLabel(): string {
-  const f = listVideoFormats()[0];
-  return f ? f.label.toUpperCase() : "—";
-}
 
 /** Dimensões de saída mantendo o aspecto do projeto. QUALIDADE = MENOR LADO:
  *  1080p num projeto 9:16 sai 1080×1920 (antes saía 608×1080 — corrigido). */
 export function outputSize(project: { width: number; height: number }, shortSide: number): { W: number; H: number } {
   const aspect = project.width / project.height;
+  // M-08: os DOIS lados pares — H.264 recusa lado ímpar (719×1278 quebrava)
+  const even = (v: number) => Math.max(2, Math.round(v / 2) * 2);
   let W: number;
   let H: number;
   if (aspect >= 1) {
-    H = shortSide;
-    W = Math.round(H * aspect / 2) * 2;
+    H = even(shortSide);
+    W = even(H * aspect);
   } else {
-    W = shortSide;
-    H = Math.round(W / aspect / 2) * 2;
+    W = even(shortSide);
+    H = even(W / aspect);
   }
-  return { W: Math.max(2, W), H: Math.max(2, H) };
+  return { W, H };
 }
 
 /** bitrate sugerido pela resolução (14 Mbps @1080p "alta") */
-export function suggestBitrate(shortSide: number, aspect: number): number {
+export function suggestBitrate(shortSide: number, aspect: number, fps = 30): number {
   const { W, H } = outputSize({ width: 1920, height: Math.max(2, Math.round(1920 / aspect)) }, shortSide);
   const px = W * H;
   const base1080 = 1920 * 1080;
-  return Math.round(Math.max(1_500_000, Math.min(120_000_000, 14_000_000 * (px / base1080))));
+  // M-08: 60fps com bitrate de 30fps borra — escala com a taxa de quadros
+  const fpsFactor = Math.max(0.5, Math.min(2, fps / 30));
+  return Math.round(Math.max(1_500_000, Math.min(160_000_000, 14_000_000 * (px / base1080) * fpsFactor)));
 }
 
 /**
@@ -114,13 +109,18 @@ export async function exportVideo(
   opts: ExportOptions,
   onProgress: ExportProgress
 ): Promise<ExportResult> {
+  // C-01: formato fora do catálogo real (ex.: "mov"/"mkv"/"mp3" de código
+  // antigo) é recusado com erro claro — nunca entregue renomeado.
+  if (opts.format !== "mp4" && opts.format !== "webm9" && opts.format !== "webm8") {
+    throw new Error(
+      `Formato de exportação não suportado: "${opts.format}". ` +
+        "Formatos de vídeo reais disponíveis: MP4 e WebM (VP9/VP8)."
+    );
+  }
   const duration = usePlayback.getState().duration;
   if (duration <= 0) throw new Error("Timeline vazia — adicione mídia antes de exportar.");
 
-  const isWebm = opts.format === "webm8" || opts.format === "webm9";
-  const formatKey: "webm8" | "webm9" | "mp4" = opts.format === "webm8" ? "webm8" : opts.format === "webm9" ? "webm9" : "mp4";
-  const targetExt = opts.format === "mov" ? "mov" : opts.format === "mkv" ? "mkv" : opts.format === "webm8" || opts.format === "webm9" ? "webm" : "mp4";
-  const targetMime = opts.format === "mov" ? "video/quicktime" : opts.format === "mkv" ? "video/x-matroska" : isWebm ? "video/webm" : "video/mp4";
+  const formatKey: "webm8" | "webm9" | "mp4" = opts.format;
 
   if (offlineSupported()) {
     try {
@@ -133,18 +133,21 @@ export async function exportVideo(
         duration: opts.duration,
         onProgress,
         cancel: opts.cancel,
+        onWarn: opts.onWarn,
       });
-      return { blob: res.blob, ext: targetExt, mime: targetMime };
+      // ext/mime vêm do próprio motor (o contêiner que foi gerado de verdade)
+      return { blob: res.blob, ext: res.ext, mime: res.mime };
     } catch (e) {
       const msg = String((e as Error)?.message ?? e);
       if (msg.includes("cancel")) throw e;
       // sem codec offline disponível → plano B (tempo real). Qualquer outra
       // falha no meio do render é erro de verdade (não refaz tudo do zero).
       if (!msg.includes("no-offline-codec")) throw e;
+      opts.onWarn?.("realtime-fallback"); // M-08: tempo real avisado, não calado
     }
   }
   const realRes = await exportRealtime(opts, onProgress);
-  return { blob: realRes.blob, ext: targetExt, mime: targetMime };
+  return { blob: realRes.blob, ext: realRes.ext, mime: realRes.mime };
 }
 
 /** Plano B: gravação em tempo real (MediaRecorder) — só quando o navegador não
@@ -267,6 +270,7 @@ export async function exportGif(
   const ctx = canvas.getContext("2d")!;
 
   const enc = GIFEncoder();
+  let lastYield = performance.now();
   const frameGap = 1 / Math.max(5, Math.min(25, opts.fps));
   const total = Math.max(1, Math.ceil(duration / frameGap));
   // pausa o preview: o GIF renderiza a timeline offline
@@ -279,10 +283,12 @@ export async function exportGif(
     const palette = quantize(data, 256);
     const index = applyPalette(data, palette);
     enc.writeFrame(index, width, height, { palette, delay: Math.round(frameGap * 1000) });
-    if (i % 3 === 0) {
+    // P-01: yield por ORÇAMENTO de tempo (≤50ms de tarefa), não a cada N
+    // frames — quantize em PC fraco passa fácil de 50ms por frame
+    if (performance.now() - lastYield > 40) {
       onProgress(i / total);
-      // devolve o fôlego pra UI (o loop é síncrono e pesado)
       await new Promise((r) => setTimeout(r, 0));
+      lastYield = performance.now();
     }
   }
   enc.finish();
@@ -351,7 +357,8 @@ export async function exportPng(): Promise<ExportResult> {
   canvas.width = W;
   canvas.height = H;
   const ctx = canvas.getContext("2d")!;
-  drawFrame(ctx, project, tracks, clips, t, { getElement: (id) => engine.getElement(id) });
+  // M-08: desenha no espaço da SAÍDA (projeto ímpar/customizado não corta)
+  drawFrame(ctx, { ...project, width: W, height: H }, tracks, clips, t, { getElement: (id) => engine.getElement(id) });
   const blob = await new Promise<Blob | null>((res) => canvas.toBlob((b) => res(b), "image/png"));
   if (!blob) throw new Error("Não consegui gerar o PNG deste quadro.");
   return { blob, ext: "png", mime: "image/png" };
@@ -366,7 +373,7 @@ export async function exportJpg(): Promise<ExportResult> {
   canvas.width = W;
   canvas.height = H;
   const ctx = canvas.getContext("2d")!;
-  drawFrame(ctx, project, tracks, clips, t, { getElement: (id) => engine.getElement(id) });
+  drawFrame(ctx, { ...project, width: W, height: H }, tracks, clips, t, { getElement: (id) => engine.getElement(id) });
   const blob = await new Promise<Blob | null>((res) => canvas.toBlob((b) => res(b), "image/jpeg", 0.92));
   if (!blob) throw new Error("Não consegui gerar o JPG deste quadro.");
   return { blob, ext: "jpg", mime: "image/jpeg" };
@@ -385,23 +392,33 @@ export function downloadBlob(blob: Blob, filename: string) {
 
 /** Gera SRT a partir dos clipes de texto na track de legendas. */
 export function buildSrt(project: ProjectMeta, clips: Clip[]): string {
-  const textClips = clips
-    .filter((c) => c.kind === "text" && c.text)
+  void project;
+  // M-01: SRT é legenda — título/thumbnail manual não entra; sobreposição
+  // é clampada no início da próxima (player não mostra duas ao mesmo tempo)
+  const caps = clips
+    .filter((c) => c.kind === "text" && c.text && c.isCaption)
     .sort((a, b) => a.start - b.start);
   const blocks: string[] = [];
   let idx = 1;
-  for (const c of textClips) {
-    const content = (c.text!.content || "").trim();
+  for (let i = 0; i < caps.length; i++) {
+    const c = caps[i];
+    const content = (c.text!.content || "").replace(/<[^>]+>/g, "").trim();
     if (!content) continue;
-    blocks.push(
-      `${idx}\n${fmtSrtTime(c.start)} --> ${fmtSrtTime(Math.min(clipEnd(c), 36000))}\n${content}\n`
-    );
+    const nextStart = caps[i + 1]?.start ?? Infinity;
+    const end = Math.max(c.start + 0.1, Math.min(clipEnd(c), nextStart, 36000));
+    blocks.push(`${idx}\n${fmtSrtTime(c.start)} --> ${fmtSrtTime(end)}\n${content}\n`);
     idx++;
   }
-  void project;
   return blocks.join("\n");
 }
 
 export function sanitizeName(name: string): string {
-  return (name || "video").replace(/[^\p{L}\p{N}_-]+/gu, "-").replace(/-+/g, "-").slice(0, 60);
+  // M-08: "!!!" não vira "-" (arquivo "-_1080p.mp4"); sem letra/número = "video"
+  const clean = (name || "")
+    .replace(/[^\p{L}\p{N}_-]+/gu, "-")
+    .replace(/-+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 60)
+    .replace(/-+$/g, "");
+  return clean || "video";
 }

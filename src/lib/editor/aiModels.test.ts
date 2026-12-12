@@ -12,14 +12,17 @@ describe("catálogo de modelos de IA", () => {
     }
   });
 
-  it("v9.4: embutidos = 4 Whisper + 4 motores de transformação de voz (todos funcionais)", () => {
+  it("embutidos = Whisper + transformação + Piper TTS + MODNet (todos funcionais)", () => {
     const builtIn = AI_MODELS.filter((m) => m.status === "built-in").map((m) => m.id).sort();
-    expect(builtIn).toEqual(["base", "medium", "small", "tiny", "vt-f2m", "vt-idosa", "vt-jovem", "vt-m2f"]);
+    expect(builtIn).toEqual([
+      "base", "medium", "modnet", "piper-edresson", "piper-faber",
+      "small", "tiny", "vt-f2m", "vt-idosa", "vt-jovem", "vt-m2f",
+    ]);
   });
 
-  it("v9.4: nenhum modelo fictício — todo card tem ação real (whisper/transform)", () => {
+  it("nenhum modelo fictício — todo card tem ação real", () => {
     for (const m of AI_MODELS) {
-      expect(["whisper", "transform"]).toContain(m.action);
+      expect(["whisper", "transform", "tts", "bgremove"]).toContain(m.action);
     }
   });
 

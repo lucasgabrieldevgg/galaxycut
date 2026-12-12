@@ -47,6 +47,16 @@ describe("actionForEvent", () => {
     expect(actionForEvent(ev({ shiftKey: true, key: "ArrowLeft" }))).toBe("frameBack");
   });
 
+  it("Fase 3: Ctrl+K é a paleta, J/K/L shuttle, silêncio em Ctrl+Shift+K", () => {
+    expect(actionForEvent(ev({ ctrlKey: true, key: "k" }))).toBe("commandPalette");
+    expect(actionForEvent(ev({ ctrlKey: true, shiftKey: true, key: "K" }))).toBe("silence");
+    expect(actionForEvent(ev({ key: "j" }))).toBe("shuttleBack");
+    expect(actionForEvent(ev({ key: "k" }))).toBe("shuttleStop");
+    expect(actionForEvent(ev({ key: "l" }))).toBe("shuttleFwd");
+    expect(actionForEvent(ev({ shiftKey: true, key: "G" }))).toBe("closeAllGaps");
+    expect(actionForEvent(ev({ shiftKey: true, key: "?" }))).toBe("help");
+  });
+
   it("tecla solta devolve null", () => {
     expect(actionForEvent(ev({ key: "F13" }))).toBeNull();
   });

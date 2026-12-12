@@ -3,7 +3,7 @@
 // → compressor (-24dB, suave) → limitador (não deixa estourar) → +20% de ganho.
 "use client";
 
-import type { AudioFilterConfig } from "./types";
+import { obsParamsFor, type AudioFilterConfig } from "./types";
 import { buildVoiceChain, ensureVoicePitch, type VoiceLane, type VoiceFxId, type VoiceFxParams } from "./voiceFx";
 import { createGateNode, ensureGateModule, gateModuleReady } from "./gateWorklet";
 
@@ -153,20 +153,6 @@ export class AudioEngine {
     chain.gateNode = node;
   }
 
-  /** v9.4.3: aplica os parâmetros do portão (limiar em dB + liga/desliga). */
-  private applyGateParams(chain: Chain, f?: AudioFilterConfig) {
-    const node = chain.gateNode;
-    if (!node) return;
-    const on = !!(f && f.enabled && f.noiseGateEnabled);
-    const thr = Math.max(-90, Math.min(0, f?.noiseGateThreshold ?? -40));
-    try {
-      node.parameters.get("enabled")!.value = on ? 1 : 0;
-      node.parameters.get("threshold")!.value = thr;
-    } catch {
-      /* noop */
-    }
-  }
-
   dropClip(key: string) {
     // Apenas desassocia a chave da cadeia sem desconectar o nó físico do elemento
     this.chains.delete(key);
@@ -218,83 +204,37 @@ export class AudioEngine {
     if (c.lastFiltersSig === filtersSig) return;
     c.lastFiltersSig = filtersSig;
 
-    const f = opts.filters;
+    // M-10: mesmos parâmetros da exportação (obsParamsFor)
+    const p = obsParamsFor(opts.filters, opts.enhance);
     try {
-      if (f && f.enabled) {
-        // 1. Passa-Alta (High-Pass / Corte de Ruído Grave)
-        c.hp.frequency.cancelScheduledValues(t);
-        if (f.highpassEnabled) {
-          c.hp.frequency.setValueAtTime(Math.max(20, Math.min(1000, f.highpassFrequency || 85)), t);
-        } else {
-          c.hp.frequency.setValueAtTime(20, t);
+      c.hp.frequency.cancelScheduledValues(t);
+      c.hp.frequency.setValueAtTime(p.hpFreq, t);
+      c.comp.threshold.cancelScheduledValues(t);
+      c.comp.threshold.setValueAtTime(p.compThreshold, t);
+      c.comp.knee.cancelScheduledValues(t);
+      c.comp.knee.setValueAtTime(p.compKnee, t);
+      c.comp.ratio.cancelScheduledValues(t);
+      c.comp.ratio.setValueAtTime(p.compRatio, t);
+      c.comp.attack.cancelScheduledValues(t);
+      c.comp.attack.setValueAtTime(p.compAttack, t);
+      c.comp.release.cancelScheduledValues(t);
+      c.comp.release.setValueAtTime(p.compRelease, t);
+      c.makeup.gain.cancelScheduledValues(t);
+      c.makeup.gain.setValueAtTime(p.makeup, t);
+      c.limiter.threshold.cancelScheduledValues(t);
+      c.limiter.threshold.setValueAtTime(p.limiterThreshold, t);
+      c.limiter.ratio.cancelScheduledValues(t);
+      c.limiter.ratio.setValueAtTime(p.limiterRatio, t);
+      c.limiter.release.cancelScheduledValues(t);
+      c.limiter.release.setValueAtTime(p.limiterRelease, t);
+      // portão de ruído (worklet) — sem nó, bypass honesto
+      if (c.gateNode) {
+        try {
+          c.gateNode.parameters.get("enabled")!.value = p.gateOn ? 1 : 0;
+          c.gateNode.parameters.get("threshold")!.value = p.gateThreshold;
+        } catch {
+          /* noop */
         }
-
-        // 2. Compressor de Dinâmica (Estilo OBS Studio)
-        c.comp.threshold.cancelScheduledValues(t);
-        c.comp.ratio.cancelScheduledValues(t);
-        c.comp.attack.cancelScheduledValues(t);
-        c.comp.release.cancelScheduledValues(t);
-        c.makeup.gain.cancelScheduledValues(t);
-        if (f.compressorEnabled) {
-          c.comp.threshold.setValueAtTime(f.compressorThreshold ?? -24, t);
-          c.comp.ratio.setValueAtTime(f.compressorRatio ?? 3.5, t);
-          c.comp.attack.setValueAtTime(Math.max(0.001, (f.compressorAttack ?? 6) / 1000), t);
-          c.comp.release.setValueAtTime(Math.max(0.01, (f.compressorRelease ?? 250) / 1000), t);
-          const makeup = Math.pow(10, (f.compressorMakeupGain ?? 2) / 20);
-          c.makeup.gain.setValueAtTime(makeup, t);
-        } else {
-          c.comp.threshold.setValueAtTime(0, t);
-          c.comp.ratio.setValueAtTime(1, t);
-          c.makeup.gain.setValueAtTime(1, t);
-        }
-
-        // 3. Limitador de Picos (Evita Distorção / Limiter)
-        c.limiter.threshold.cancelScheduledValues(t);
-        c.limiter.release.cancelScheduledValues(t);
-        if (f.limiterEnabled) {
-          c.limiter.threshold.setValueAtTime(f.limiterThreshold ?? -1.5, t);
-          c.limiter.release.setValueAtTime(Math.max(0.01, (f.limiterRelease ?? 100) / 1000), t);
-        } else {
-          c.limiter.threshold.setValueAtTime(0, t);
-        }
-
-        // 5. Portão de Ruído (Noise Gate) — o chiado de fundo some de verdade
-        this.applyGateParams(c, f);
-      } else if (opts.enhance) {
-        // Padrão OBS Voz Clara
-        c.hp.frequency.cancelScheduledValues(t);
-        c.hp.frequency.setValueAtTime(85, t);
-        c.comp.threshold.cancelScheduledValues(t);
-        c.comp.threshold.setValueAtTime(-24, t);
-        c.comp.knee.cancelScheduledValues(t);
-        c.comp.knee.setValueAtTime(14, t);
-        c.comp.ratio.cancelScheduledValues(t);
-        c.comp.ratio.setValueAtTime(3.5, t);
-        c.comp.attack.cancelScheduledValues(t);
-        c.comp.attack.setValueAtTime(0.006, t);
-        c.comp.release.cancelScheduledValues(t);
-        c.comp.release.setValueAtTime(0.25, t);
-        c.makeup.gain.cancelScheduledValues(t);
-        c.makeup.gain.setValueAtTime(1.2, t);
-        c.limiter.threshold.cancelScheduledValues(t);
-        c.limiter.threshold.setValueAtTime(-1.5, t);
-        c.limiter.release.cancelScheduledValues(t);
-        c.limiter.release.setValueAtTime(0.1, t);
-      } else {
-        // Bypass neutro
-        this.applyGateParams(c, undefined);
-        c.hp.frequency.cancelScheduledValues(t);
-        c.hp.frequency.setValueAtTime(20, t);
-        c.comp.threshold.cancelScheduledValues(t);
-        c.comp.threshold.setValueAtTime(0, t);
-        c.comp.knee.cancelScheduledValues(t);
-        c.comp.knee.setValueAtTime(0, t);
-        c.comp.ratio.cancelScheduledValues(t);
-        c.comp.ratio.setValueAtTime(1, t);
-        c.makeup.gain.cancelScheduledValues(t);
-        c.makeup.gain.setValueAtTime(1, t);
-        c.limiter.threshold.cancelScheduledValues(t);
-        c.limiter.threshold.setValueAtTime(0, t);
       }
     } catch {
       /* noop */

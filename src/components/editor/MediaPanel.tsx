@@ -1,6 +1,7 @@
 // GalaxyCut — painel esquerdo: mídia (com pastas, recortar/copiar/colar, gravação de voz!), texto/legendas e busca online
 "use client";
 
+import { t as tr } from "@/lib/editor/i18n";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Button } from "@/components/ui/button";
@@ -179,7 +180,7 @@ export function MediaPanel() {
       );
     }
     if (!target) {
-      toast.info("Selecione um clipe de vídeo, imagem ou texto na linha do tempo.");
+      toast.info(tr("msg.selectVisualClip"));
       return;
     }
     st.addClipEffect(target.id, {
@@ -204,7 +205,7 @@ export function MediaPanel() {
       );
     }
     if (!target) {
-      toast.info("Selecione um clipe na linha do tempo para aplicar a animação.");
+      toast.info(tr("msg.selectClipAnim"));
       return;
     }
     const anim = target.animation || {};
@@ -216,7 +217,7 @@ export function MediaPanel() {
       st.setClipAnimation(target.id, { ...anim, comboType: type as AnimationComboType, comboSpeed: anim.comboSpeed ?? 1 });
     }
     engine.markDirty();
-    toast.success("Animação aplicada no clipe!");
+    toast.success(tr("msg.animApplied"));
   };
 
   const currentFolder = useMemo(
@@ -251,7 +252,7 @@ export function MediaPanel() {
     if (!rawArr.length) return;
 
     // textos e legendas NÃO são mídia: viram clipes de legenda na timeline
-    const textFiles = rawArr.filter((f) => /\.(txt|srt|vtt)$/i.test(f.name));
+    const textFiles = rawArr.filter((f) => /\.(txt|srt|vtt|ass|ssa)$/i.test(f.name));
     const mediaFiles = rawArr.filter((f) => !textFiles.includes(f));
     let importedTexts = 0;
     for (const f of textFiles) {
@@ -675,7 +676,7 @@ async function scanEntry(entry: ScanEntry, currentPath: string[]): Promise<{ fil
               ref={fileRef}
               type="file"
               multiple
-              accept="video/*,audio/*,image/*,.mp4,.webm,.mov,.mkv,.m4v,.avi,.wmv,.flv,.ts,.mts,.m2ts,.vob,.ogv,.3gp,.3g2,.mpg,.mpeg,.mpe,.mpv,.m2v,.mxf,.rm,.rmvb,.asf,.f4v,.divx,.xvid,.y4m,.nut,.png,.jpg,.jpeg,.jfif,.jpe,.jif,.jfi,.webp,.gif,.avif,.bmp,.dib,.svg,.svgz,.ico,.tiff,.tif,.heic,.heif,.raw,.cr2,.nef,.arw,.dng,.psd,.ai,.eps,.hdr,.mp3,.wav,.ogg,.oga,.m4a,.aac,.flac,.opus,.wma,.aiff,.aif,.aifc,.alac,.caf,.mka,.ac3,.dts,.amr,.mid,.midi,.srt,.vtt,.txt,*"
+              accept="video/*,audio/*,image/*,.mp4,.webm,.mov,.mkv,.m4v,.avi,.wmv,.flv,.ts,.mts,.m2ts,.vob,.ogv,.3gp,.3g2,.mpg,.mpeg,.mpe,.mpv,.m2v,.mxf,.rm,.rmvb,.asf,.f4v,.divx,.xvid,.y4m,.nut,.png,.jpg,.jpeg,.jfif,.jpe,.jif,.jfi,.webp,.gif,.avif,.bmp,.dib,.svg,.svgz,.ico,.tiff,.tif,.heic,.heif,.raw,.cr2,.nef,.arw,.dng,.psd,.ai,.eps,.hdr,.mp3,.wav,.ogg,.oga,.m4a,.aac,.flac,.opus,.wma,.aiff,.aif,.aifc,.alac,.caf,.mka,.ac3,.dts,.amr,.mid,.midi,.srt,.vtt,.txt,.ass,.ssa,*"
               className="hidden"
               onChange={(e) => {
                 if (e.target.files) void handleFiles(e.target.files);
@@ -1121,7 +1122,7 @@ async function scanEntry(entry: ScanEntry, currentPath: string[]): Promise<{ fil
             <label className="mb-3 block">
               <input
                 type="file"
-                accept=".srt,.vtt,.txt"
+                accept=".srt,.vtt,.txt,.ass,.ssa"
                 multiple
                 hidden
                 onChange={(e) => {

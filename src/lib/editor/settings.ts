@@ -6,6 +6,9 @@ import { applyAccent } from "./theme";
 import { desktop } from "./desktop";
 
 export type PlayheadMode = "free" | "smooth" | "frames" | "magnet";
+/** P-03: qualidade do preview — auto reduz a resolução quando o frame
+ *  atrasa (PC fraco), full/half/quarter fixam a escala */
+export type PreviewQuality = "auto" | "full" | "half" | "quarter";
 
 export const PLAYHEAD_MODES: { id: PlayheadMode; label: string; hint: string }[] = [
   { id: "free", label: "Livre", hint: "A seta segue o mouse sem parar em nada" },
@@ -37,6 +40,11 @@ export interface AppSettings {
   magnetMove: boolean;
   /** resetar barra de rolagem do painel de propriedades pro topo ao selecionar outro clipe? ligado por padrão */
   resetInspectorOnSelect: boolean;
+  previewQuality: PreviewQuality;
+  /** kit do GalaxyCut AI lembrado entre sessões (ids de mídia do projeto) */
+  shortsKit: { musicId: string | null; poseIds: string[]; backgroundId: string | null };
+  /** primeiro Short guiado já concluído/dispensado */
+  guidedShortDone: boolean;
   set: (patch: Partial<AppSettings>) => void;
 }
 
@@ -65,6 +73,9 @@ function load(): Partial<AppSettings> {
       onboarded: parsed.onboarded ?? false,
       magnetMove: parsed.magnetMove ?? true,
       resetInspectorOnSelect: parsed.resetInspectorOnSelect ?? true,
+      previewQuality: parsed.previewQuality ?? "auto",
+      shortsKit: parsed.shortsKit ?? { musicId: null, poseIds: [], backgroundId: null },
+      guidedShortDone: parsed.guidedShortDone ?? false,
     };
   } catch {
     return {};
@@ -90,6 +101,9 @@ function persist(s: AppSettings) {
         onboarded: s.onboarded,
         magnetMove: s.magnetMove,
         resetInspectorOnSelect: s.resetInspectorOnSelect,
+        previewQuality: s.previewQuality,
+        shortsKit: s.shortsKit,
+        guidedShortDone: s.guidedShortDone,
       })
     );
   } catch {
@@ -114,6 +128,9 @@ export const useSettings = create<AppSettings>((set, get) => ({
   onboarded: false,
   magnetMove: true,
   resetInspectorOnSelect: true,
+  previewQuality: "auto",
+  shortsKit: { musicId: null, poseIds: [], backgroundId: null },
+  guidedShortDone: false,
   ...boot,
   set: (patch) => {
     set(patch as AppSettings);

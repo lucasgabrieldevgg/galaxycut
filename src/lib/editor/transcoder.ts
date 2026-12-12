@@ -3,14 +3,17 @@
 "use client";
 
 import { registry } from "./media";
-import { encodeWav, decodeAudioOf, peaksFromBuffer } from "./wav";
+import { encodeWav, decodeAudioOf, peaksFromBuffer, AudioDecodeError } from "./wav";
 import { GIFEncoder, quantize, applyPalette } from "gifenc";
-import { Muxer as Mp4Muxer, ArrayBufferTarget as Mp4Target } from "mp4-muxer";
-import { Muxer as WebmMuxer, ArrayBufferTarget as WebmTarget } from "webm-muxer";
+import { ChunkCollector, GalaxyMuxer, type MuxerAudioCodec, type MuxerVideoCodec } from "./muxer";
 import type { WebCodecsHost } from "./webcodecs";
 import { MediaMeta, uid } from "./types";
 
-export type TranscodeFormat = "mp4" | "webm" | "mov" | "mkv" | "avi" | "gif" | "mp3" | "wav";
+// C-01: só formatos que o projeto realmente gera. MP3/MOV/MKV/AVI saíram —
+// eram contêiner renomeado (WAV dentro de .mp3, MP4 dentro de .mov/.avi,
+// WebM dentro de .mkv) e o fallback entregava o original com extensão nova.
+// Sem encoder MP3 nem muxer MOV/MKV/AVI no projeto, não oferecer é o honesto.
+export type TranscodeFormat = "mp4" | "webm" | "gif" | "wav";
 
 export interface TranscodeFormatInfo {
   id: TranscodeFormat;
@@ -41,44 +44,12 @@ export const TRANSCODE_FORMATS: TranscodeFormatInfo[] = [
     desc: "Alta eficiência e compressão para web moderna e navegadores",
   },
   {
-    id: "mov",
-    label: "MOV (Apple QuickTime)",
-    ext: "mov",
-    mime: "video/quicktime",
-    kind: "video",
-    desc: "Formato padrão Apple · Excelente para pós-produção e edição",
-  },
-  {
-    id: "mkv",
-    label: "MKV (Matroska Video)",
-    ext: "mkv",
-    mime: "video/x-matroska",
-    kind: "video",
-    desc: "Contêiner flexível de alta fidelidade sem perdas de streams",
-  },
-  {
-    id: "avi",
-    label: "AVI (Audio Video Interleave)",
-    ext: "avi",
-    mime: "video/x-msvideo",
-    kind: "video",
-    desc: "Formato clássico com ampla compatibilidade para players legados",
-  },
-  {
     id: "gif",
     label: "GIF Animado",
     ext: "gif",
     mime: "image/gif",
     kind: "image",
-    desc: "Clipe animado em loop sem áudio, ideal para memes e mídias sociais",
-  },
-  {
-    id: "mp3",
-    label: "MP3 (Áudio Comprimido)",
-    ext: "mp3",
-    mime: "audio/mp3",
-    kind: "audio",
-    desc: "Extrai apenas a faixa de som em arquivo de áudio leve e universal",
+    desc: "Clipe animado em loop sem áudio (primeiros 12s), ideal para memes e mídias sociais",
   },
   {
     id: "wav",
@@ -98,6 +69,31 @@ export interface TranscodeOptions {
 }
 
 const WC = (typeof window !== "undefined" ? window : {}) as unknown as WebCodecsHost;
+
+/** Busca um tempo no vídeo esperando o evento seeked (com teto). */
+function seekVideoTo(v: HTMLVideoElement, time: number): Promise<void> {
+  return new Promise((resolve) => {
+    if (Math.abs(v.currentTime - time) < 0.01 && v.readyState >= 2) {
+      resolve();
+      return;
+    }
+    let done = false;
+    const finish = () => {
+      if (done) return;
+      done = true;
+      v.removeEventListener("seeked", finish);
+      clearTimeout(timer);
+      resolve();
+    };
+    const timer = setTimeout(finish, 1500);
+    v.addEventListener("seeked", finish);
+    try {
+      v.currentTime = time;
+    } catch {
+      finish();
+    }
+  });
+}
 
 function waitMediaReady(el: HTMLMediaElement, timeoutMs = 6000): Promise<void> {
   return new Promise((res) => {
@@ -151,18 +147,27 @@ export async function transcodeMedia(
   const blob = registry.getBlob(sourceMedia.id);
   if (!blob) throw new Error("Arquivo de mídia original não encontrado na memória");
 
-  const fmtInfo = TRANSCODE_FORMATS.find((f) => f.id === targetFormat) || TRANSCODE_FORMATS[0];
+  const fmtInfo = TRANSCODE_FORMATS.find((f) => f.id === targetFormat);
+  if (!fmtInfo) {
+    // C-01: formato fora do catálogo real é recusado — nunca "convertido"
+    // renomeando o contêiner. O arquivo original fica intacto.
+    throw new Error(
+      `Formato de destino não suportado: "${targetFormat}". ` +
+        "Formatos reais disponíveis: MP4, WebM, GIF e WAV. Seu arquivo original foi mantido, sem alterações."
+    );
+  }
   const newName = sourceMedia.name.replace(/\.[^/.]+$/, "") + `.${fmtInfo.ext}`;
   onProgress?.(0.05, "Iniciando conversão...");
 
-  // ---------- 1) Conversão para ÁUDIO (WAV / MP3) ----------
-  if (targetFormat === "wav" || targetFormat === "mp3") {
+  // ---------- 1) Conversão para ÁUDIO (WAV de verdade) ----------
+  if (targetFormat === "wav") {
     onProgress?.(0.2, "Decodificando áudio...");
-    const audioBuf = await decodeAudioOf(blob);
+    // C-02: se não decodificar, o AudioDecodeError sobe e o original fica
+    // intacto — nada de WAV mudo entregue como se fosse o som do arquivo.
+    const audioBuf = await decodeAudioOf(blob, sourceMedia.duration || undefined);
     throwIfCancelled();
     onProgress?.(0.7, "Finalizando arquivo de áudio...");
-    const wavBlob = encodeWav(audioBuf);
-    const finalBlob = targetFormat === "mp3" ? new Blob([wavBlob], { type: "audio/mp3" }) : wavBlob;
+    const finalBlob = encodeWav(audioBuf);
     const peaks = peaksFromBuffer(audioBuf);
     const newId = uid();
     registry.put(newId, finalBlob);
@@ -194,8 +199,19 @@ export async function transcodeMedia(
     v.playsInline = true;
     await waitMediaReady(v);
     throwIfCancelled();
+    if (!v.videoWidth || !v.videoHeight) {
+      throw new Error(
+        "Não consegui ler este vídeo neste navegador para converter. " +
+          "Seu arquivo original foi mantido, sem alterações."
+      );
+    }
 
-    const dur = Math.min(v.duration || sourceMedia.duration || 5, 12);
+    const fullDur = v.duration || sourceMedia.duration || 5;
+    const dur = Math.min(fullDur, 12);
+    if (fullDur > 12) {
+      // M-14: corte de 12s avisado, nunca silencioso
+      onProgress?.(0.05, `GIF limitado aos primeiros 12s (o vídeo tem ${Math.round(fullDur)}s)`);
+    }
     const srcW = v.videoWidth || 1280;
     const srcH = v.videoHeight || 720;
     const targetW = Math.min(480, srcW);
@@ -214,8 +230,9 @@ export async function transcodeMedia(
     for (let i = 0; i < totalFrames; i++) {
       throwIfCancelled();
       const targetTime = (i / totalFrames) * dur;
-      v.currentTime = targetTime;
-      await new Promise((r) => setTimeout(r, 25));
+      // M-14: espera o seek DE VERDADE (evento seeked, teto de 1,5s) —
+      // espera fixa de 25ms pegava frame errado em PC fraco
+      await seekVideoTo(v, targetTime);
       ctx.drawImage(v, 0, 0, targetW, targetH);
       const { data } = ctx.getImageData(0, 0, targetW, targetH);
       const palette = quantize(data, 128);
@@ -244,7 +261,7 @@ export async function transcodeMedia(
     return { blob: gifBlob, meta: newMeta };
   }
 
-  // ---------- 3) Conversão Ultra-Rápida de VÍDEO (MP4, WebM, MOV, MKV, AVI) ----------
+  // ---------- 3) Conversão de VÍDEO (MP4 / WebM, contêineres reais) ----------
   const url = registry.getUrl(sourceMedia.id);
   if (!url) throw new Error("URL da mídia indisponível");
 
@@ -255,6 +272,14 @@ export async function transcodeMedia(
   v.playsInline = true;
   await waitMediaReady(v);
   throwIfCancelled();
+  if (!v.videoWidth || !v.videoHeight) {
+    // o navegador não conseguiu ler o vídeo: converter geraria quadro
+    // preto/vazio com nome de sucesso. Erro claro, original preservado.
+    throw new Error(
+      "Não consegui ler este vídeo neste navegador para converter. " +
+        "Seu arquivo original foi mantido, sem alterações."
+    );
+  }
 
   const dur = v.duration || sourceMedia.duration || 5;
   const srcW = v.videoWidth || sourceMedia.width || 1920;
@@ -275,15 +300,23 @@ export async function transcodeMedia(
   targetW = Math.max(2, Math.round(targetW / 2) * 2);
   targetH = Math.max(2, Math.round(targetH / 2) * 2);
 
-  const isWebmBased = targetFormat === "webm" || targetFormat === "mkv";
-  const isMp4Based = targetFormat === "mp4" || targetFormat === "mov" || targetFormat === "avi";
+  const isWebmBased = targetFormat === "webm";
+  const isMp4Based = targetFormat === "mp4";
 
-  // Decodifica a trilha de áudio em paralelo de forma limpa e independente
+  // Decodifica a trilha de áudio. C-02: arquivo SEM faixa de áudio converte
+  // mudo (é a verdade dele); arquivo cujo som não decodifica ABORTA a
+  // conversão com erro claro — entregar vídeo mudo dizendo "convertido"
+  // seria perder o som em silêncio. O original fica intacto nos dois casos
+  // de erro.
   let audioBuffer: AudioBuffer | null = null;
   try {
-    audioBuffer = await decodeAudioOf(blob);
-  } catch {
-    audioBuffer = null;
+    audioBuffer = await decodeAudioOf(blob, dur);
+  } catch (e) {
+    if (e instanceof AudioDecodeError && e.code === "no-audio-track") {
+      audioBuffer = null;
+    } else {
+      throw e;
+    }
   }
 
   const hasWebCodecs = typeof WC.VideoEncoder === "function" && typeof WC.VideoFrame === "function";
@@ -293,7 +326,7 @@ export async function transcodeMedia(
       onProgress?.(0.1, "Codificando vídeo com aceleração de hardware...");
 
       let videoCodec = isWebmBased ? "vp09.00.10.08" : "avc1.640028";
-      let muxerCodec = isWebmBased ? "V_VP9" : "avc";
+      let muxerCodec = isWebmBased ? "vp9" : "avc";
 
       try {
         const support = await WC.VideoEncoder.isConfigSupported({
@@ -305,7 +338,7 @@ export async function transcodeMedia(
         });
         if (!support?.supported) {
           videoCodec = isWebmBased ? "vp8" : "avc1.42001f";
-          muxerCodec = isWebmBased ? "V_VP8" : "avc";
+          muxerCodec = isWebmBased ? "vp8" : "avc";
         }
       } catch {
         videoCodec = isMp4Based ? "avc1.42001f" : "vp8";
@@ -330,25 +363,22 @@ export async function transcodeMedia(
         }
       }
 
-      let muxer: Mp4Muxer<Mp4Target> | WebmMuxer<WebmTarget>;
-      if (isMp4Based) {
-        muxer = new Mp4Muxer({
-          target: new Mp4Target(),
-          video: { codec: muxerCodec as "avc", width: targetW, height: targetH, frameRate: 30 },
-          audio: audioCodecPick
-            ? { codec: audioCodecPick === "opus" ? "opus" : "aac", numberOfChannels: 2, sampleRate: 48000 }
-            : undefined,
-          fastStart: "in-memory",
-          firstTimestampBehavior: "offset",
-        });
-      } else {
-        muxer = new WebmMuxer({
-          target: new WebmTarget(),
-          video: { codec: muxerCodec, width: targetW, height: targetH, frameRate: 30 },
-          audio: audioCodecPick ? { codec: "A_OPUS", numberOfChannels: 2, sampleRate: 48000 } : undefined,
-          firstTimestampBehavior: "permissive",
-        });
-      }
+      const collector = new ChunkCollector();
+      const muxerAudio: MuxerAudioCodec | null = audioCodecPick
+        ? audioCodecPick === "opus"
+          ? "opus"
+          : audioCodecPick === "vorbis"
+            ? "vorbis"
+            : "aac"
+        : null;
+      const muxer = new GalaxyMuxer({
+        format: isMp4Based ? "mp4" : "webm",
+        videoCodec: muxerCodec as MuxerVideoCodec,
+        frameRate: 30,
+        audioCodec: muxerAudio,
+        onData: collector.onData,
+      });
+      await muxer.start();
 
       const videoEncoder = new WC.VideoEncoder({
         output: (chunk, meta) => muxer.addVideoChunk(chunk, meta),
@@ -477,12 +507,12 @@ export async function transcodeMedia(
           new Promise((r) => setTimeout(r, 800)),
         ]);
       } catch {}
-      try {
-        muxer.finalize();
-      } catch {}
+      await muxer.finalize();
 
-      const outBuffer = muxer.target.buffer;
-      const finalBlob = new Blob([outBuffer], { type: fmtInfo.mime });
+      const finalBlob = collector.toBlob(fmtInfo.mime);
+      if (!finalBlob || finalBlob.size === 0) {
+        throw new Error("codificador não produziu arquivo");
+      }
       const newId = uid();
       registry.put(newId, finalBlob);
 
@@ -506,25 +536,14 @@ export async function transcodeMedia(
     }
   }
 
-  // ---------- Fallback: Duplicação segura com preservação do vídeo original ----------
-  onProgress?.(0.9, "Finalizando...");
-  const newId = uid();
-  const fallbackBlob = new Blob([blob], { type: fmtInfo.mime });
-  registry.put(newId, fallbackBlob);
-
-  const thumb = generateThumbFromVideo(v);
-  const newMeta: MediaMeta = {
-    id: newId,
-    name: newName,
-    kind: "video",
-    duration: dur,
-    width: targetW,
-    height: targetH,
-    thumbnail: thumb,
-    folderId: sourceMedia.folderId,
-    source: "local",
-  };
-
-  onProgress?.(1, "Concluído!");
-  return { blob: fallbackBlob, meta: newMeta };
+  // ---------- Sem WebCodecs (ou codificação falhou): ERRO, nunca renomear ----------
+  // C-01: antes este caminho devolvia o arquivo ORIGINAL com mime/extensão
+  // novos e a UI dizia "Concluído!" — o usuário achava que tinha um MP4 e
+  // tinha o MKV/AVI de sempre com outro nome. Agora falha com erro claro e
+  // o original fica preservado, exatamente como estava.
+  throw new Error(
+    `Não consegui converter para ${fmtInfo.label} neste navegador ` +
+      "(WebCodecs indisponível ou a codificação falhou). " +
+      "Seu arquivo original foi mantido, sem alterações — tente no Chrome/Edge atualizado ou use o arquivo original."
+  );
 }

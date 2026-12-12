@@ -46,6 +46,16 @@ export function AiModelsDialog({ open, onOpenChange }: { open: boolean; onOpenCh
       }
       return;
     }
+    if (m.action === "tts") {
+      window.dispatchEvent(new CustomEvent("galaxycut:opentts"));
+      onOpenChange(false);
+      return;
+    }
+    if (m.action === "bgremove") {
+      window.dispatchEvent(new CustomEvent("galaxycut:bgremove"));
+      onOpenChange(false);
+      return;
+    }
     if (m.action === "transform") {
       // abre o diálogo de transformação de voz com o modelo escolhido
       window.dispatchEvent(new CustomEvent("galaxycut:opentransformvoice", { detail: { model: m.id } }));

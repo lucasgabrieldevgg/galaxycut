@@ -7,10 +7,15 @@ import { Input } from "@/components/ui/input";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from "@/components/ui/alert-dialog";
-import { Undo2, Redo2, Settings, Settings2, Download, FilePlus2, House, MessageSquareHeart, Share2 } from "lucide-react";
-import { useProject } from "@/lib/editor/store";
-import { ASPECT_CHOICES } from "@/lib/editor/types";
-import { exportFormatLabel } from "@/lib/editor/exporter";
+import { Undo2, Redo2, Settings, Settings2, Download, FilePlus2, House, MessageSquareHeart, Share2, FileDown, FileUp, Sparkles, Search } from "lucide-react";
+import { toast } from "sonner";
+import { useProject, currentSnapshot, saveToStorage, setActiveProject } from "@/lib/editor/store";
+import { useSaveStatus } from "@/lib/editor/saveStatus";
+import * as projects from "@/lib/editor/projects";
+import { parseProjectBackup } from "@/lib/editor/projectValidation";
+import { rehydrateMedia } from "@/lib/editor/media";
+import { engine } from "@/lib/editor/playback";
+import { ASPECT_CHOICES, aspectKeyOf } from "@/lib/editor/types";
 import { SettingsDialog } from "./SettingsDialog";
 import { FeedbackDialog } from "./FeedbackDialog";
 import { ShareDialog } from "./ShareDialog";
@@ -36,6 +41,32 @@ export function TopBar({
   const [feedbackOpen, setFeedbackOpen] = useState(false);
   const [shareOpen, setShareOpen] = useState(false);
   const t = useT();
+  // C-03: indicador honesto — reflete o último salvamento REAL
+  const saveStatus = useSaveStatus((s) => s.status);
+  const savedAt = useSaveStatus((s) => s.savedAt);
+  const saveTime = savedAt ? new Date(savedAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : "";
+
+  async function importBackup(file: File) {
+    const parsed = parseProjectBackup(await file.text());
+    if (!parsed.ok) {
+      toast.error(t("ed.importInvalid"), { description: t("ed.importInvalidDesc") });
+      return; // projeto atual intacto
+    }
+    const snap = parsed.snapshot;
+    const card = projects.createProject(snap.project.name);
+    const saved = projects.saveProjectSnapshot(card.id, snap);
+    setActiveProject(card.id);
+    if (!useProject.getState().loadSnapshot(snap)) {
+      toast.error(t("ed.importInvalid"), { description: t("ed.importInvalidDesc") });
+      return;
+    }
+    const hydrated = await rehydrateMedia(snap.media);
+    useProject.setState({ media: hydrated });
+    engine.markDirty();
+    saveToStorage();
+    if (!saved.ok) toast.error(t("ed.saveError"), { description: t("ed.saveErrorDesc"), duration: 12000 });
+    else toast.success(t("ed.importOk"));
+  }
 
   // a aba de IA pede pra abrir as configurações (falta de chave etc.)
   useEffect(() => {
@@ -67,6 +98,26 @@ export function TopBar({
         aria-label={t("tb.projectName")}
         title={t("tb.projectName")}
       />
+
+      {/* C-03: nunca "salvo" sem salvar — erro fica visível até resolver */}
+      <button
+        type="button"
+        onClick={() => saveStatus === "error" && projects.downloadProjectBackup(currentSnapshot())}
+        title={saveStatus === "error" ? `${t("ed.saveErrorDesc")} (${t("ed.exportBackup")})` : undefined}
+        className={`${saveStatus === "error" ? "flex" : "hidden sm:flex"} shrink-0 items-center gap-1.5 text-[11px] ${
+          saveStatus === "error" ? "font-semibold text-red-400" : saveStatus === "degraded" ? "text-amber-400" : "text-zinc-500"
+        }`}
+        aria-live="polite"
+      >
+        <span className={`h-1.5 w-1.5 rounded-full ${saveStatus === "error" ? "bg-red-400" : saveStatus === "degraded" ? "bg-amber-400" : "bg-emerald-500"}`} />
+        {saveStatus === "error"
+          ? t("ed.saveStateError")
+          : saveStatus === "degraded"
+            ? t("ed.saveStateDegraded", { time: saveTime })
+            : saveStatus === "saved"
+              ? t("ed.saveStateSaved", { time: saveTime })
+              : t("ed.saveStateIdle")}
+      </button>
 
       <div className="flex items-center gap-1">
         <TooltipProvider>
@@ -110,7 +161,7 @@ export function TopBar({
         <PopoverTrigger asChild>
           <Button variant="outline" size="sm" className="h-7 gap-1.5 border-[#232d3d] bg-[#0c1017] px-2.5 text-xs text-zinc-300 hover:bg-[#141a24]">
             <Settings2 className="h-3 w-3 text-zinc-400" />
-            <span>{exportFormatLabel()}</span>
+            <span>{aspectKeyOf(project.width, project.height) ?? `${project.width}×${project.height}`} · {project.fps}fps</span>
           </Button>
         </PopoverTrigger>
         <PopoverContent className="w-64 border-[#232d3d] bg-[#0c1017] p-2 text-zinc-200">
@@ -138,10 +189,44 @@ export function TopBar({
               );
             })}
           </div>
+          <p className="px-2 pb-1 pt-2 text-[11px] font-semibold uppercase tracking-wider text-zinc-400">FPS</p>
+          <div className="flex gap-1 px-2 pb-1">
+            {[24, 30, 60].map((f) => (
+              <button
+                key={f}
+                onClick={() => setProject({ fps: f })}
+                className={`gc-choice flex-1 rounded-md px-2 py-1.5 text-xs ${
+                  project.fps === f ? "bg-[var(--gc-accent)] text-black font-semibold" : "text-zinc-300 hover:bg-[#141a24]"
+                }`}
+              >
+                {f}
+              </button>
+            ))}
+          </div>
         </PopoverContent>
       </Popover>
 
       <div className="ml-auto flex items-center gap-1.5">
+        <Button
+          variant="outline"
+          size="sm"
+          className="h-7 gap-1.5 border-[var(--gc-accent-50)] bg-[var(--gc-accent-10)] px-2.5 text-xs font-semibold text-[var(--gc-accent)] hover:bg-[var(--gc-accent-20)]"
+          onClick={() => window.dispatchEvent(new CustomEvent("galaxycut:openshortswizard"))}
+          title={t("tb.shortAiHint")}
+        >
+          <Sparkles className="h-3.5 w-3.5" />
+          <span className="hidden sm:inline">{t("tb.shortAi")}</span>
+        </Button>
+        <Button
+          variant="outline"
+          size="icon"
+          className="h-7 w-7 border-[#232d3d] bg-[#0c1017] text-zinc-300 hover:bg-[#141a24]"
+          onClick={() => window.dispatchEvent(new CustomEvent("galaxycut:openpalette"))}
+          title={t("tb.paletteHint")}
+          aria-label={t("tb.paletteHint")}
+        >
+          <Search className="h-3.5 w-3.5" />
+        </Button>
         <Button
           variant="outline"
           size="sm"
@@ -196,6 +281,34 @@ export function TopBar({
             </AlertDialogFooter>
           </AlertDialogContent>
         </AlertDialog>
+
+        <Button
+          variant="outline"
+          size="icon"
+          className="h-7 w-7 border-[#232d3d] bg-[#0c1017] text-zinc-300 hover:bg-[#141a24]"
+          onClick={() => projects.downloadProjectBackup(currentSnapshot())}
+          title={t("ed.exportBackup")}
+          aria-label={t("ed.exportBackup")}
+        >
+          <FileDown className="h-3.5 w-3.5" />
+        </Button>
+        <label
+          className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-md border border-[#232d3d] bg-[#0c1017] text-zinc-300 hover:bg-[#141a24]"
+          title={t("ed.importBackup")}
+          aria-label={t("ed.importBackup")}
+        >
+          <FileUp className="h-3.5 w-3.5" />
+          <input
+            type="file"
+            accept=".json,application/json"
+            className="hidden"
+            onChange={(e) => {
+              const f = e.target.files?.[0];
+              e.target.value = "";
+              if (f) void importBackup(f);
+            }}
+          />
+        </label>
 
         <Button
           variant="outline"

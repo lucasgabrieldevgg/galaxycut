@@ -9,6 +9,8 @@
 //  - Transformação de voz: 4 motores de conversão de identidade vocal
 //    (pitch granular + formantes, preservando ritmo e interpretação) —
 //    implementados em voiceTransform.ts, processam e geram uma NOVA faixa.
+//  - TTS pt-BR: Piper local (Edresson/Faber) gera WAV exportável.
+//  - Remoção de fundo: MODNet q8 (~7MB, Apache-2.0) recorta pessoa/foto.
 "use client";
 
 export type AiTaskId =
@@ -33,8 +35,8 @@ export const AI_TASKS: AiTask[] = [
   { id: "voice-transform", nameKey: "ai.taskVoiceTransform", descKey: "ai.taskVoiceTransformDesc", available: true },
   { id: "voice-separate", nameKey: "ai.taskVoiceSep", descKey: "ai.taskVoiceSepDesc", available: false },
   { id: "denoise", nameKey: "ai.taskDenoise", descKey: "ai.taskDenoiseDesc", available: false },
-  { id: "tts", nameKey: "ai.taskTts", descKey: "ai.taskTtsDesc", available: false },
-  { id: "bg-remove", nameKey: "ai.taskBgRemove", descKey: "ai.taskBgRemoveDesc", available: false },
+  { id: "tts", nameKey: "ai.taskTts", descKey: "ai.taskTtsDesc", available: true },
+  { id: "bg-remove", nameKey: "ai.taskBgRemove", descKey: "ai.taskBgRemoveDesc", available: true },
   { id: "translate", nameKey: "ai.taskTranslate", descKey: "ai.taskTranslateDesc", available: false },
 ];
 
@@ -55,8 +57,8 @@ export interface AiModelInfo {
   /** roda 100% local (Web Worker/WebAudio) — nada sai da máquina */
   local: boolean;
   status: "built-in";
-  /** como ativar: "whisper" = escolhe tamanho de transcrição · "transform" = abre o diálogo de transformação */
-  action: "whisper" | "transform";
+  /** como ativar: whisper/transform/tts/bgremove abrem a ferramenta real */
+  action: "whisper" | "transform" | "tts" | "bgremove";
 }
 
 export const AI_MODELS: AiModelInfo[] = [
@@ -71,4 +73,11 @@ export const AI_MODELS: AiModelInfo[] = [
   { id: "vt-f2m", name: "Conversão Feminino → Masculino", task: "voice-transform", sizeMb: 0, langs: "—", speed: 3, accuracy: 3, memory: "0 (WebAudio)", local: true, status: "built-in", action: "transform" },
   { id: "vt-jovem", name: "Voz Jovem (adulta → jovem)", task: "voice-transform", sizeMb: 0, langs: "—", speed: 3, accuracy: 3, memory: "0 (WebAudio)", local: true, status: "built-in", action: "transform" },
   { id: "vt-idosa", name: "Voz Idosa (adulta → idosa)", task: "voice-transform", sizeMb: 0, langs: "—", speed: 3, accuracy: 3, memory: "0 (WebAudio)", local: true, status: "built-in", action: "transform" },
+
+  // ---- TTS pt-BR (Piper local — gera WAV que exporta junto) ----
+  { id: "piper-edresson", name: "Piper Edresson (pt-BR leve)", task: "tts", sizeMb: 20, langs: "pt-BR", speed: 3, accuracy: 2, memory: "1 GB", local: true, status: "built-in", action: "tts" },
+  { id: "piper-faber", name: "Piper Faber (pt-BR natural)", task: "tts", sizeMb: 63, langs: "pt-BR", speed: 2, accuracy: 3, memory: "1 GB", local: true, status: "built-in", action: "tts" },
+
+  // ---- REMOÇÃO DE FUNDO (MODNet — retrato/pessoa) ----
+  { id: "modnet", name: "MODNet (recorte de pessoa)", task: "bg-remove", sizeMb: 7, langs: "—", speed: 3, accuracy: 2, memory: "1 GB", local: true, status: "built-in", action: "bgremove" },
 ];

@@ -8,6 +8,21 @@ import { persist } from "zustand/middleware";
 import { MediaMeta } from "./types";
 import { useProject } from "./store";
 import { toast } from "sonner";
+import { t as tr, useLang } from "./i18n";
+
+/** B-06: nomes da pasta de favoritos por idioma (busca aceita todos) */
+const FAV_ROOT_NAMES = ["⭐ Favoritos", "⭐ Favorites", "⭐ Favoritos"];
+const FAV_SUB_NAMES: Record<string, Record<FavoriteKind, string>> = {
+  pt: { video: "🎬 Vídeos Favoritos", music: "🎵 Músicas Favoritas", sfx: "⚡ Efeitos Sonoros Favoritos", image: "🖼️ Fotos & Imagens Favoritas", sticker: "🎨 Figurinhas Favoritas" },
+  en: { video: "🎬 Favorite Videos", music: "🎵 Favorite Music", sfx: "⚡ Favorite Sound Effects", image: "🖼️ Favorite Photos & Images", sticker: "🎨 Favorite Stickers" },
+  es: { video: "🎬 Videos Favoritos", music: "🎵 Músicas Favoritas", sfx: "⚡ Efectos de Sonido Favoritos", image: "🖼️ Fotos e Imágenes Favoritas", sticker: "🎨 Pegatinas Favoritas" },
+};
+function favRootName(): string {
+  return tr("fav.folder");
+}
+function isFavRoot(f: { name: string; parentId?: string | null }): boolean {
+  return !f.parentId && FAV_ROOT_NAMES.includes(f.name);
+}
 
 export type FavoriteKind = "video" | "music" | "sfx" | "image" | "sticker";
 
@@ -59,6 +74,30 @@ function normalizeKind(kind?: string, isAudio?: boolean): FavoriteKind {
   return "video";
 }
 
+/**
+ * M-04: tirar dos favoritos não apaga mídia em uso nem deixa clipe órfão —
+ * mídia com clipe na timeline fica (sai da pasta de favoritos); sem uso,
+ * sai do projeto COM histórico (Ctrl+Z traz de volta).
+ */
+function removeFavoriteFromProject(id: string) {
+  const rawId = id.replace(/^fav-/, "");
+  const pState = useProject.getState();
+  const targetIds = new Set([id, `fav-${id}`, rawId]);
+  const favMedia = pState.media.filter((m) => targetIds.has(m.id) && m.id.startsWith("fav-"));
+  if (!favMedia.length) return;
+  const usedIds = new Set(pState.clips.map((c) => c.mediaId));
+  pState.pushHistory();
+  useProject.setState({
+    media: pState.media
+      .filter((m) => !(targetIds.has(m.id) && m.id.startsWith("fav-") && !usedIds.has(m.id)))
+      .map((m) => (targetIds.has(m.id) && usedIds.has(m.id) ? { ...m, folderId: null } : m)),
+  });
+}
+
+/** B-06: assinatura do último sync — pasta apagada pelo usuário não renasce
+ *  até um favorito novo mudar a assinatura */
+let lastSyncSignature = "";
+
 export const useFavorites = create<FavoritesState>()(
   persist(
     (set, get) => ({
@@ -74,14 +113,9 @@ export const useFavorites = create<FavoritesState>()(
         if (exists) {
           const next = current.filter((x) => x.id !== raw.id && x.id !== rawId);
           set({ items: next });
+          removeFavoriteFromProject(raw.id);
 
-          // Remove do projeto atual
-          const pState = useProject.getState();
-          const targetIds = new Set([raw.id, `fav-${raw.id}`, rawId]);
-          const nextMedia = pState.media.filter((m) => !targetIds.has(m.id) || !m.id.startsWith("fav-"));
-          useProject.setState({ media: nextMedia });
-
-          toast.info("Removido dos Favoritos", { description: `"${raw.title}"` });
+          toast.info(tr("fav.removed"), { description: `"${raw.title}"` });
           return false;
         } else {
           const newItem: FavoriteItem = {
@@ -92,7 +126,7 @@ export const useFavorites = create<FavoritesState>()(
             thumb: raw.thumb,
             duration: raw.duration,
             provider: raw.provider || "Local / Importado",
-            license: raw.license || "free",
+            license: raw.license || "unknown", // M-11: sem licença conhecida, selo honesto
             creator: raw.creator,
             isStock: Boolean(raw.provider && raw.provider !== "Local / Importado"),
             createdAt: Date.now(),
@@ -105,9 +139,7 @@ export const useFavorites = create<FavoritesState>()(
             get().syncToProjectFolders();
           }, 50);
 
-          toast.success("⭐ Adicionado aos Favoritos!", {
-            description: `Salvo na pasta "⭐ Favoritos" para todas as suas próximas edições.`,
-          });
+          toast.success(tr("fav.added"), { description: tr("fav.addedDesc") });
           return true;
         }
       },
@@ -120,27 +152,24 @@ export const useFavorites = create<FavoritesState>()(
       removeFavorite: (id: string) => {
         const rawId = id.replace(/^fav-/, "");
         set((s) => ({ items: s.items.filter((x) => x.id !== id && x.id !== rawId) }));
-        const pState = useProject.getState();
-        const targetIds = new Set([id, `fav-${id}`, rawId]);
-        const nextMedia = pState.media.filter((m) => !targetIds.has(m.id) || !m.id.startsWith("fav-"));
-        useProject.setState({ media: nextMedia });
+        removeFavoriteFromProject(id);
       },
 
       clearFavorites: () => {
         set({ items: [] });
         const pState = useProject.getState();
-        const favRoot = pState.folders.find((f) => f.name === "⭐ Favoritos" && !f.parentId);
+        const favRoot = pState.folders.find(isFavRoot);
         if (favRoot) {
           pState.deleteFolder(favRoot.id);
         }
-        toast.info("Todos os favoritos foram limpos.");
+        toast.info(tr("fav.cleared"));
       },
 
       setEnabled: (enabled: boolean) => {
         set({ enabled });
         if (!enabled) {
           const pState = useProject.getState();
-          const favRoot = pState.folders.find((f) => f.name === "⭐ Favoritos" && !f.parentId);
+          const favRoot = pState.folders.find(isFavRoot);
           if (favRoot) {
             pState.deleteFolder(favRoot.id);
           }
@@ -151,7 +180,7 @@ export const useFavorites = create<FavoritesState>()(
 
       syncToProjectFolders: () => {
         const pState = useProject.getState();
-        const favRoot = pState.folders.find((f) => f.name === "⭐ Favoritos" && !f.parentId);
+        const favRoot = pState.folders.find(isFavRoot);
 
         if (!get().enabled) {
           if (favRoot) pState.deleteFolder(favRoot.id);
@@ -161,32 +190,33 @@ export const useFavorites = create<FavoritesState>()(
         const favs = get().items;
         if (!favs.length) {
           if (favRoot) pState.deleteFolder(favRoot.id);
+          lastSyncSignature = "";
           return;
         }
+        const signature = favs.map((f) => f.id).sort().join(",");
+        if (!favRoot && signature === lastSyncSignature) return; // B-06: usuário apagou a pasta
+        lastSyncSignature = signature;
 
         const rootFolders = pState.folders;
 
         // Cria a pasta raiz "⭐ Favoritos" se não existir
-        let currentFavRoot = rootFolders.find((f) => f.name === "⭐ Favoritos" && !f.parentId);
+        let currentFavRoot = rootFolders.find(isFavRoot);
         if (!currentFavRoot) {
-          currentFavRoot = pState.createFolder("⭐ Favoritos", null);
+          currentFavRoot = pState.createFolder(favRootName(), null, { history: false }); // M-04: sync não é edição
         }
 
-        const subNames: Record<FavoriteKind, string> = {
-          video: "🎬 Vídeos Favoritos",
-          music: "🎵 Músicas Favoritas",
-          sfx: "⚡ Efeitos Sonoros Favoritos",
-          image: "🖼️ Fotos & Imagens Favoritas",
-          sticker: "🎨 Figurinhas Favoritas",
-        };
+        const lang = useLang.getState().lang;
+        const subNames = FAV_SUB_NAMES[lang] ?? FAV_SUB_NAMES.pt;
 
         const subFolderMap = new Map<FavoriteKind, string>();
         for (const [k, name] of Object.entries(subNames) as [FavoriteKind, string][]) {
           const hasItems = favs.some((fav) => fav.kind === k);
-          const existingSub = pState.folders.find((f) => f.name === name && f.parentId === currentFavRoot!.id);
+          const existingSub = pState.folders.find(
+            (f) => f.parentId === currentFavRoot!.id && Object.values(FAV_SUB_NAMES).some((m) => m[k] === f.name),
+          );
           if (hasItems) {
             if (!existingSub) {
-              const created = pState.createFolder(name, currentFavRoot!.id);
+              const created = pState.createFolder(name, currentFavRoot!.id, { history: false });
               subFolderMap.set(k, created.id);
             } else {
               subFolderMap.set(k, existingSub.id);
@@ -219,21 +249,26 @@ export const useFavorites = create<FavoritesState>()(
                   : fav.kind === "image" || fav.kind === "sticker"
                   ? "image"
                   : "video",
-              duration: fav.duration || (fav.kind === "image" || fav.kind === "sticker" ? 4.8 : 10),
-              width: 1920,
-              height: 1080,
+              // M-11: sem duração/licença conhecidas, nada de inventar —
+              // 0 = desconhecida (baixa e mede no uso), licença unknown
+              duration: fav.duration || (fav.kind === "image" || fav.kind === "sticker" ? 4.8 : 0),
+              width: 0,
+              height: 0,
               thumbnail: fav.thumb,
+              missing: !fav.url,
               source: fav.isStock ? "stock" : "local",
               stockUrl: fav.url,
               folderId: targetFolderId,
-              license: fav.license || "free",
-              licenseLabel: fav.license || "free",
+              license: fav.license || "unknown",
+              licenseLabel: fav.license || "unknown",
               creator: fav.creator,
             };
             newMediaList.push(meta);
             changed = true;
           } else if (existing.id.startsWith("fav-") && existing.folderId !== targetFolderId) {
-            existing.folderId = targetFolderId;
+            // B-06: sem mutar o objeto do estado — troca por cópia
+            const idx = newMediaList.indexOf(existing);
+            newMediaList[idx] = { ...existing, folderId: targetFolderId };
             changed = true;
           }
         }

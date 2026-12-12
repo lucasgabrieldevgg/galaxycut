@@ -166,6 +166,9 @@ export function StockSearch() {
   const favoriteItems = useFavorites((s) => s.items);
 
   const searchedRef = useRef(false);
+  // M-11: só a busca mais recente escreve na tela (resposta velha não
+  // sobrescreve a nova)
+  const searchSeqRef = useRef(0);
   const [hoverVideo, setHoverVideo] = useState<string | null>(null);
 
   const TYPE_TABS: { id: StockType; label: string; icon: typeof ImageIcon; ph: string }[] = [
@@ -184,6 +187,7 @@ export function StockSearch() {
   async function search(e?: FormEvent) {
     e?.preventDefault();
     if (!query.trim()) return;
+    const seq = ++searchSeqRef.current;
     setLoading(true);
     setTranslated(null);
     try {
@@ -200,6 +204,7 @@ export function StockSearch() {
         pixabayKey: keys.pixabay || undefined,
         openverseKey: keys.openverse || undefined,
       });
+      if (seq !== searchSeqRef.current) return;
       setItems(results);
       setSources(st ?? null);
       setPage(1);
@@ -211,13 +216,14 @@ export function StockSearch() {
     } catch {
       toast.error(t("ss.fail"), { description: t("ss.failDesc") });
     } finally {
-      setLoading(false);
+      if (seq === searchSeqRef.current) setLoading(false);
     }
   }
 
   async function searchDirect(qText: string, searchType = type, searchDur = dur, searchGenre = genre) {
     const qClean = qText.trim() || (searchType === "music" ? "instrumental background beat" : searchType === "sfx" ? "sound effect" : "");
     if (!qClean) return;
+    const seq = ++searchSeqRef.current;
     setLoading(true);
     setTranslated(null);
     try {
@@ -233,6 +239,7 @@ export function StockSearch() {
         pexelsKey: keys.pexels || undefined,
         pixabayKey: keys.pixabay || undefined,
       });
+      if (seq !== searchSeqRef.current) return;
       setItems(results);
       setPage(1);
       setHasMore(results.length >= 20);
@@ -251,6 +258,7 @@ export function StockSearch() {
    *  perder o que já achou). Se as fontes acabaram, o botão some. */
   async function loadMore() {
     if (!query.trim() || loadingMore) return;
+    const seq = ++searchSeqRef.current;
     setLoadingMore(true);
     try {
       const keys = useSettings.getState().keys;
@@ -268,6 +276,7 @@ export function StockSearch() {
         pixabayKey: keys.pixabay || undefined,
         openverseKey: keys.openverse || undefined,
       });
+      if (seq !== searchSeqRef.current) return;
       setSources(st ?? null);
       setItems((prev) => {
         const base = prev ?? [];

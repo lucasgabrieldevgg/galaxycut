@@ -81,11 +81,12 @@ export function HomeScreen({ onOpen, onNew }: { onOpen: (id: string) => void; on
   }, []);
   // verificador rápido de atualização (boot + a cada 30 min, se ligado nas configs)
   useEffect(() => {
-    startAutoCheck(autoUpdateCheck, showUpdate);
+    const stopAutoCheck = startAutoCheck(autoUpdateCheck, showUpdate);
     if (desktop) {
       // o processo principal do app avisa quando achar versão nova nos releases
       desktop.onUpdateAvailable?.((info) => showUpdate({ version: info.version, notes: info.notes, url: info.url }));
     }
+    return stopAutoCheck;
   }, [autoUpdateCheck, showUpdate]);
 
   useEffect(() => {
@@ -296,6 +297,7 @@ export function HomeScreen({ onOpen, onNew }: { onOpen: (id: string) => void; on
                           onClick: () => {
                             const copy = projects.duplicateProject(c.id);
                             if (copy) toast.success(t("home.copiedName", { name: copy.name }));
+                            else toast.error(t("ed.saveError"), { description: t("ed.saveErrorDesc") });
                             refresh();
                           },
                         },

@@ -59,20 +59,28 @@ export function drawFrame(
   ctx.fillRect(-2, -2, W + 4, H + 4);
   ctx.restore();
 
-  // vídeo: de baixo para cima (V1 base → V2 → V3), texto por cima
+  // A-01: vídeo de baixo para cima (V1 base → V2 → V3) desenhando TODOS os
+  // clipes ativos da faixa — sobreposição compõe (quem começa depois fica
+  // por cima), nada some do preview/exportação estando na timeline.
+  const activeAt = (x: Clip) => x.start <= t + 0.0001 && x.start + x.duration > t - 0.0001;
   const videoTracks = tracks.filter((tr) => tr.kind === "video").slice().reverse(); // V1 primeiro
   for (const tr of videoTracks) {
     if (tr.hidden) continue;
-    const c = clips.find((x) => x.trackId === tr.id && x.start <= t + 0.0001 && x.start + x.duration > t - 0.0001 && (x.kind === "video" || x.kind === "image"));
-    if (!c || c.videoHidden) continue; // trecho "só áudio" (detector de silêncio) → tela preta
-    drawVisualClip(ctx, W, H, clips, c, t, assets);
+    const actives = clips
+      .filter((x) => x.trackId === tr.id && activeAt(x) && (x.kind === "video" || x.kind === "image") && !x.videoHidden)
+      .sort((a, b) => a.start - b.start);
+    for (const c of actives) drawVisualClip(ctx, W, H, clips, c, t, assets);
   }
 
-  // texto
-  const textTrack = tracks.find((tr) => tr.kind === "text");
-  if (textTrack && !textTrack.hidden) {
-    const raw = clips.find((x) => x.trackId === textTrack.id && x.start <= t + 0.0001 && x.start + x.duration > t - 0.0001 && x.kind === "text");
-    if (raw?.text) {
+  // A-01: TODAS as faixas de texto (a 1ª da lista é a de cima, como no
+  // vídeo invertido) e todos os textos ativos de cada uma.
+  const textTracks = tracks.filter((tr) => tr.kind === "text").slice().reverse();
+  for (const textTrack of textTracks) {
+    if (textTrack.hidden) continue;
+    const actives = clips
+      .filter((x) => x.trackId === textTrack.id && activeAt(x) && x.kind === "text" && x.text)
+      .sort((a, b) => a.start - b.start);
+    for (const raw of actives) {
       // posição efetiva: legenda sem "posição própria" segue a posição global de todas
       const c = effectiveCaptionPos(raw);
       const trans = activeTransition(c, clips, t);
@@ -100,8 +108,10 @@ function effectiveCaptionPos(c: Clip): Clip {
 function activeTransition(c: Clip, _clips: Clip[], t: number): { type: TransitionType; p: number; duration: number } | null {
   const tr = c.transitionIn;
   if (!tr || tr.type === "none" || tr.duration <= 0) return null;
-  if (t >= c.start + tr.duration) return null;
-  return { type: tr.type, p: Math.max(0, Math.min(1, (t - c.start) / tr.duration)), duration: tr.duration };
+  // B-03: transição maior que o clipe (split/trim) completa dentro dele
+  const dur = Math.min(tr.duration, Math.max(0.01, c.duration));
+  if (t >= c.start + dur) return null;
+  return { type: tr.type, p: Math.max(0, Math.min(1, (t - c.start) / dur)), duration: dur };
 }
 
 /** clipe anterior da mesma faixa que encosta na entrada deste */
@@ -110,7 +120,9 @@ function prevClip(clips: Clip[], c: Clip): Clip | null {
   for (const o of clips) {
     if (o.id === c.id || o.trackId !== c.trackId) continue;
     if (o.start >= c.start) continue;
-    if (clipEnd(o) <= c.start + 0.35) {
+    // B-03: só é "anterior" quem encosta (gap ≤ 0,35s) — clipe de minutos
+    // atrás não ressuscita na entrada deste
+    if (clipEnd(o) <= c.start + 0.35 && clipEnd(o) >= c.start - 0.35) {
       if (!best || clipEnd(o) > clipEnd(best)) best = o;
     }
   }
@@ -365,13 +377,15 @@ function drawVisualClip(
 
 function drawableSize(el: HTMLVideoElement | HTMLAudioElement | HTMLImageElement | undefined): { el: CanvasImageSource; sw: number; sh: number } | null {
   if (!el) return null;
-  if (el instanceof HTMLVideoElement) {
-    if ((el.readyState >= 1 || el.videoWidth > 0) && el.videoWidth > 0 && el.videoHeight > 0) {
-      return { el, sw: el.videoWidth, sh: el.videoHeight };
+  const v = el as HTMLVideoElement;
+  if (typeof v.videoWidth === "number") {
+    if ((v.readyState >= 1 || v.videoWidth > 0) && v.videoWidth > 0 && v.videoHeight > 0) {
+      return { el: v, sw: v.videoWidth, sh: v.videoHeight };
     }
-  } else if (el instanceof HTMLImageElement) {
-    if (el.complete && el.naturalWidth > 0) return { el, sw: el.naturalWidth, sh: el.naturalHeight };
+    return null;
   }
+  const img = el as HTMLImageElement;
+  if (img.complete && img.naturalWidth > 0) return { el: img, sw: img.naturalWidth, sh: img.naturalHeight };
   return null;
 }
 
@@ -1589,18 +1603,43 @@ function wrapWords(ctx: CanvasRenderingContext2D, tokens: string[], maxW: number
   let line: string[] = [];
   let lineW = 0;
   const spaceW = ctx.measureText(" ").width;
-  for (const tok of tokens) {
-    const w = ctx.measureText(tok).width;
-    if (line.length && lineW + spaceW + w > maxW) {
-      lines.push(line);
-      line = [tok];
-      lineW = w;
-    } else {
-      lineW += (line.length ? spaceW : 0) + w;
-      line.push(tok);
-    }
+  const flush = () => {
+    if (line.length) lines.push(line);
+    line = [];
+    lineW = 0;
+  };
+  for (const rawTok of tokens) {
+    // B-02: \n do conteúdo é quebra de linha de verdade
+    const pieces = rawTok.split("\n");
+    pieces.forEach((tok, pi) => {
+      if (pi > 0) flush();
+      if (!tok) return;
+      // B-02: palavra maior que a tela quebra por caractere (não estoura)
+      const chunks: string[] = [];
+      if (ctx.measureText(tok).width > maxW) {
+        let cur = "";
+        for (const ch of tok) {
+          if (cur && ctx.measureText(cur + ch).width > maxW) {
+            chunks.push(cur);
+            cur = ch;
+          } else cur += ch;
+        }
+        if (cur) chunks.push(cur);
+      } else chunks.push(tok);
+      for (const chunk of chunks) {
+        const w = ctx.measureText(chunk).width;
+        if (line.length && lineW + spaceW + w > maxW) {
+          flush();
+          line = [chunk];
+          lineW = w;
+        } else {
+          lineW += (line.length ? spaceW : 0) + w;
+          line.push(chunk);
+        }
+      }
+    });
   }
-  if (line.length) lines.push(line);
+  flush();
   return lines.length ? lines : [[""]];
 }
 
@@ -1611,16 +1650,20 @@ interface WordToken {
   color: string;
 }
 
-function tokensForKaraoke(tp: TextProps, tRel: number): WordToken[] {
+function tokensForKaraoke(tp: TextProps, tRel: number, clipDuration: number): WordToken[] {
   let content = tp.content || "";
   if (tp.uppercase) content = content.toUpperCase();
   const raw = content.split(/\s+/).filter(Boolean);
-  if (!tp.highlight || raw.length <= 1) {
+  if (!tp.highlight || raw.length === 0) {
     return raw.map((w) => ({ text: w, active: false, wp: 0, color: tp.color }));
   }
-  let words = tp.words?.length ? tp.words : estimateWords(content, 0, 1);
+  // A-04: 1 palavra também acende (a caixa inteira); tempos desatualizados
+  // (texto editado, contagem mudou) são estimados na DURAÇÃO DO CLIPE,
+  // não em 0–1s — o destaque não acaba no primeiro segundo.
+  const dur = Math.max(0.1, clipDuration || 1);
+  let words = tp.words?.length ? tp.words : estimateWords(content, 0, dur);
   if (!words.length || words.length !== raw.length) {
-    words = estimateWords(content, 0, 1);
+    words = estimateWords(content, 0, dur);
   }
   const grad = tp.highlightGradient ? tp.highlightGradient.split(",").map((s) => s.trim()).filter(Boolean) : [];
   return raw.map((w, i) => {
@@ -1652,7 +1695,8 @@ function drawTextLayer(ctx: CanvasRenderingContext2D, W: number, H: number, c: C
   ctx.save();
   ctx.globalAlpha = effAlpha;
   const totalBlur = (st.blur || 0) + (st.extraBlur || 0) + (opts.blurPx ? (opts.blurPx * 1080) / H : 0);
-  if (totalBlur > 0.5) ctx.filter = `blur(${totalBlur}px)`;
+  // B-02: blur escala com a resolução (prévia = export 4K)
+  if (totalBlur > 0.5) ctx.filter = `blur(${(totalBlur * H) / 1080}px)`;
   ctx.translate(cx, cy);
   if (rot) ctx.rotate((rot * Math.PI) / 180);
   if (st.extraScaleX !== 1 || st.extraScaleY !== 1) {
@@ -1681,7 +1725,7 @@ function drawTextLayer(ctx: CanvasRenderingContext2D, W: number, H: number, c: C
     }
   }
 
-  const tokens = tokensForKaraoke(activeTextProps, tRel);
+  const tokens = tokensForKaraoke(activeTextProps, tRel, c.duration);
   if (typewriterCursor && tokens.length > 0) {
     tokens[tokens.length - 1] = {
       ...tokens[tokens.length - 1],
