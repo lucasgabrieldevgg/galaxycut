@@ -2,7 +2,7 @@
 
 # GalaxyCut
 
-[![CI](https://github.com/lucasgabrieldevgg/galaxycut/actions/workflows/ci.yml/badge.svg)](https://github.com/lucasgabrieldevgg/galaxycut/actions/workflows/ci.yml)
+[![CI](https://github.com/lucsdevgg/galaxycut/actions/workflows/ci.yml/badge.svg)](https://github.com/lucsdevgg/galaxycut/actions/workflows/ci.yml)
 
 <p align="center">
   <img src="docs/banner.png" alt="GalaxyCut — editor de vídeo gratuito, direto no navegador" width="720" />
@@ -11,7 +11,7 @@
 **Um editor de vídeo gratuito que roda 100% no seu navegador** (e também como app desktop). Timeline multi-track estilo profissional, legendas karaokê automáticas com Whisper local, detector de silêncio, gravação de voz, busca gratuita de música e SFX — e **sem marca d'água**.
 
 - Web: **https://galaxycut.vercel.app**
-- Releases (AppImage Linux + instalador Windows): **https://github.com/lucasgabrieldevgg/galaxycut/releases**
+- Releases (AppImage Linux + instalador Windows): **https://github.com/lucsdevgg/galaxycut/releases**
 
 ## Por que você vai gostar
 
@@ -50,13 +50,13 @@ Abra **https://galaxycut.vercel.app** num Chrome/Edge atualizado. Nada para inst
 
 ### Linux (AppImage)
 
-1. Baixe `GalaxyCut-<versao>-x86_64.AppImage` da [página de releases](https://github.com/lucasgabrieldevgg/galaxycut/releases/latest).
+1. Baixe `GalaxyCut-<versao>-x86_64.AppImage` da [página de releases](https://github.com/lucsdevgg/galaxycut/releases/latest).
 2. Torne executável: `chmod +x GalaxyCut-*.AppImage`
 3. Dê dois cliques. Os vídeos exportados caem em `~/Videos/GalaxyCut/` com nomes únicos (`GalaxyCut_AAAA-MM-DD_HH-MM-SS.mp4`) — seus outros vídeos nunca são sobrescritos. Seus projetos vivem em `~/Documents/GalaxyCut/Projetos/`, uma pasta por edição.
 
 ### Windows
 
-Baixe `GalaxyCut-Setup-<versao>.exe` dos [releases](https://github.com/lucasgabrieldevgg/galaxycut/releases/latest) e instale.
+Baixe `GalaxyCut-Setup-<versao>.exe` dos [releases](https://github.com/lucsdevgg/galaxycut/releases/latest) e instale.
 
 ## Desenvolvimento
 
@@ -104,8 +104,8 @@ Para habilitar o envio em um clique, o dono do projeto define um token do GitHub
 
 ## Repositórios relacionados
 
-- [galaxycut-ai-releases](https://github.com/lucasgabrieldevgg/galaxycut-ai-releases) — canal de distribuição do app desktop (AppImage Linux, instalador sem FUSE e feed de auto-update)
-- [galaxycut-skills](https://github.com/lucasgabrieldevgg/galaxycut-skills) — repositório de skills companheiras do GalaxyCut
+- [galaxycut-ai-releases](https://github.com/lucsdevgg/galaxycut-ai-releases) — canal de distribuição do app desktop (AppImage Linux, instalador sem FUSE e feed de auto-update)
+- [galaxycut-skills](https://github.com/lucsdevgg/galaxycut-skills) — repositório de skills companheiras do GalaxyCut
 
 ## Licença
 

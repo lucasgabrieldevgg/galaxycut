@@ -2,7 +2,7 @@
 
 # GalaxyCut
 
-[![CI](https://github.com/lucasgabrieldevgg/galaxycut/actions/workflows/ci.yml/badge.svg)](https://github.com/lucasgabrieldevgg/galaxycut/actions/workflows/ci.yml)
+[![CI](https://github.com/lucsdevgg/galaxycut/actions/workflows/ci.yml/badge.svg)](https://github.com/lucsdevgg/galaxycut/actions/workflows/ci.yml)
 
 <p align="center">
   <img src="docs/banner.png" alt="GalaxyCut — free video editor, right in your browser" width="720" />
@@ -11,7 +11,7 @@
 **A free video editor that runs 100% in your browser** (and as a desktop app too). Pro-style multi-track timeline, automatic karaoke captions with local Whisper, silence detector, voice recording, free music & SFX search — and **no watermark**.
 
 - Web: **https://galaxycut.vercel.app**
-- Releases (Linux AppImage + Windows installer): **https://github.com/lucasgabrieldevgg/galaxycut/releases**
+- Releases (Linux AppImage + Windows installer): **https://github.com/lucsdevgg/galaxycut/releases**
 
 ## Why you'll like it
 
@@ -50,13 +50,13 @@ Open **https://galaxycut.vercel.app** in an up-to-date Chrome/Edge. Nothing to i
 
 ### Linux (AppImage)
 
-1. Download `GalaxyCut-<version>-x86_64.AppImage` from the [releases page](https://github.com/lucasgabrieldevgg/galaxycut/releases/latest).
+1. Download `GalaxyCut-<version>-x86_64.AppImage` from the [releases page](https://github.com/lucsdevgg/galaxycut/releases/latest).
 2. Make it executable: `chmod +x GalaxyCut-*.AppImage`
 3. Double-click it. Exported videos land in `~/Videos/GalaxyCut/` with unique names (`GalaxyCut_YYYY-MM-DD_HH-MM-SS.mp4`) — your other videos are never overwritten. Your projects live in `~/Documents/GalaxyCut/Projetos/`, one folder per edit.
 
 ### Windows
 
-Download `GalaxyCut-Setup-<version>.exe` from the [releases](https://github.com/lucasgabrieldevgg/galaxycut/releases/latest) and install it.
+Download `GalaxyCut-Setup-<version>.exe` from the [releases](https://github.com/lucsdevgg/galaxycut/releases/latest) and install it.
 
 ## Development
 
@@ -109,8 +109,8 @@ That's it — the token lives only on the server side.
 
 ## Related repositories
 
-- [galaxycut-ai-releases](https://github.com/lucasgabrieldevgg/galaxycut-ai-releases) — distribution channel for the desktop app (Linux AppImage, no-FUSE installer and the auto-update feed)
-- [galaxycut-skills](https://github.com/lucasgabrieldevgg/galaxycut-skills) — companion skills repository for GalaxyCut
+- [galaxycut-ai-releases](https://github.com/lucsdevgg/galaxycut-ai-releases) — distribution channel for the desktop app (Linux AppImage, no-FUSE installer and the auto-update feed)
+- [galaxycut-skills](https://github.com/lucsdevgg/galaxycut-skills) — companion skills repository for GalaxyCut
 
 ## License
 
