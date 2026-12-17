@@ -35,7 +35,7 @@ import {
 } from "lucide-react";
 
 const headerW = () =>
-  typeof window === "undefined" ? 128 : window.innerWidth < 480 ? 88 : window.innerWidth < 900 ? 104 : 128;
+  typeof window === "undefined" ? 128 : window.innerWidth < 480 ? 64 : window.innerWidth < 900 ? 84 : 128;
 const RULER_H = 28;
 const TRACK_H: Record<string, number> = { text: 46, video: 62, audio: 50 };
 const MEDIA_DND_TYPE = "application/x-galaxycut-media";
@@ -656,7 +656,7 @@ export function Timeline() {
   return (
     <div className="relative flex h-full min-h-0 flex-col bg-[#0c1017]">
       {/* toolbar */}
-      <div className="gc-toolbar-scroll flex h-10 shrink-0 items-center gap-1 border-b border-[#1c2430] bg-[#10151d] px-2">
+      <div className="gc-toolbar-scroll flex h-10 max-[899px]:h-[52px] max-[899px]:[&_button]:min-h-[44px] max-[899px]:[&_button]:min-w-[44px] max-[899px]:[&_button]:rounded-xl max-[899px]:[&_button]:text-[0px] max-[899px]:[&_kbd]:hidden max-[899px]:[&_svg]:h-[19px] max-[899px]:[&_svg]:w-[19px] shrink-0 items-center gap-1 border-b border-[#1c2430] bg-[#10151d] px-2">
         <TooltipProvider delayDuration={400}>
           <Button
             variant="ghost"
@@ -839,7 +839,7 @@ export function Timeline() {
 
       {/* Dica de Organização das Faixas */}
       {showTrackTip && (
-        <div className="flex shrink-0 items-center justify-between border-b border-[#1c2430] bg-[#121824] px-3 py-1.5 text-[11px] text-zinc-300">
+        <div className="hidden shrink-0 items-center justify-between border-b border-[#1c2430] bg-[#121824] px-3 py-1.5 text-[11px] text-zinc-300 min-[900px]:flex">
           <div className="flex items-center gap-2 truncate">
             <Sparkles className="h-4 w-4 shrink-0 text-amber-400" />
             <span className="truncate">

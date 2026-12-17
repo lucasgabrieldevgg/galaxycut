@@ -917,3 +917,27 @@ img, video, canvas, svg { max-width: 100%; }
   .gc-onboard .gc-brand svg { width: 40px; height: 40px; }
   .gc-onboard h1 { font-size: 1rem; }
 }
+
+/* ===== Responsivo v2 (Lucas: botões fora da área / feio) =====
+   Toolbar da timeline em telas <900px vira barra de ícones de toque
+   (mecanismo editor mobile pro): nada cortado no meio da palavra,
+   alvo >=44px, rótulo continua no title/aria. */
+@media (max-width: 899px) {
+  .gc-timeline-tools { height: 52px; gap: 2px; padding-inline: 6px; }
+  .gc-timeline-tools button {
+    font-size: 0 !important; min-width: 44px; min-height: 44px;
+    padding-inline: 10px; border-radius: 12px;
+  }
+  .gc-timeline-tools button svg { width: 19px; height: 19px; }
+  .gc-timeline-tools kbd { display: none; }
+  .gc-timeline-tools input[type="range"] { width: 72px; }
+}
+/* folha de painel mobile sobe suave, sem animação constante */
+@keyframes gc-sheet-up { from { transform: translateY(24px); opacity: .4; } to { transform: translateY(0); opacity: 1; } }
+.gc-sheet { animation: gc-sheet-up 220ms var(--gc-ease) backwards; }
+@media (prefers-reduced-motion: reduce) { .gc-sheet { animation: none; } }
+/* abas do painel de mídia: ícone+rótulo cabem sem truncar no meio */
+@media (max-width: 1280px) {
+  [data-slot="tabs-list"] [data-slot="tabs-trigger"] { font-size: 0; gap: 0; }
+  [data-slot="tabs-list"] [data-slot="tabs-trigger"] svg { width: 16px; height: 16px; }
+}

@@ -591,10 +591,10 @@ async function scanEntry(entry: ScanEntry, currentPath: string[]): Promise<{ fil
   const job = useSubtitleJob();
 
   return (
-    <div className="flex h-full flex-col bg-[#0c1017]">
-      <Tabs value={activeTab} onValueChange={setActiveTab} className="flex min-h-0 flex-1 flex-col gap-0">
+    <div className="flex h-full w-full min-w-0 flex-col overflow-hidden bg-[#0c1017]">
+      <Tabs value={activeTab} onValueChange={setActiveTab} className="flex min-h-0 w-full min-w-0 flex-1 flex-col gap-0">
         <div className="shrink-0 border-b border-[#1c2430] px-1.5 pt-1.5">
-          <TabsList className="grid h-8 w-full grid-cols-5 bg-[#151b26] p-0.5">
+          <TabsList className="grid h-8 w-full grid-cols-5 bg-[#151b26] p-0.5 max-[1280px]:[&_[data-slot=tabs-trigger]]:text-[0px] max-[1280px]:[&_[data-slot=tabs-trigger]]:gap-0">
             <TabsTrigger value="media" className="h-7 gap-1 px-1 text-[10px] truncate text-zinc-400 data-[state=active]:bg-[#232d3d] data-[state=active]:text-zinc-100 font-medium" title={t("mp.media")}>
               <Film className="h-3 w-3 shrink-0" /> <span className="truncate">{t("mp.media")}</span>
             </TabsTrigger>
@@ -616,7 +616,7 @@ async function scanEntry(entry: ScanEntry, currentPath: string[]): Promise<{ fil
         {/* ---------- MÍDIA ---------- */}
         <TabsContent
           value="media"
-          className="relative min-h-0 flex-1 overflow-hidden pt-0"
+          className="relative min-h-0 w-full min-w-0 flex-1 overflow-hidden pt-0"
           onDragEnter={handlePanelDragEnter}
           onDragLeave={handlePanelDragLeave}
           onDragOver={handlePanelDragOver}
@@ -643,9 +643,9 @@ async function scanEntry(entry: ScanEntry, currentPath: string[]): Promise<{ fil
             </div>
           )}
 
-          <div className="flex h-full min-h-0 flex-col">
+          <div className="flex h-full min-h-0 w-full min-w-0 flex-col">
             {/* botões de importação e gravação */}
-            <div className="grid shrink-0 grid-cols-[1fr_auto_auto] gap-1.5 p-2.5">
+            <div className="grid shrink-0 grid-cols-[1.25fr_1fr_1fr] gap-1.5 p-2.5 [&>button]:min-w-0">
               <button
                 onClick={() => fileRef.current?.click()}
                 className="flex w-full flex-col items-center gap-1 rounded-lg border border-dashed border-[#2a3546] bg-[#0e1320] px-3 py-3 text-zinc-500 transition hover:border-[var(--gc-accent-60)] hover:text-[var(--gc-accent)]"
@@ -657,7 +657,7 @@ async function scanEntry(entry: ScanEntry, currentPath: string[]): Promise<{ fil
               <button
                 onClick={() => folderRef.current?.click()}
                 title={t("mp.importFolderHint")}
-                className="flex w-[74px] flex-col items-center justify-center gap-1 rounded-lg border border-dashed border-[#2a3546] bg-[#0e1320] px-1 py-3 text-zinc-500 transition hover:border-[var(--gc-accent-60)] hover:text-[var(--gc-accent)]"
+                className="flex w-full flex-col items-center justify-center gap-1 rounded-lg border border-dashed border-[#2a3546] bg-[#0e1320] px-1 py-3 text-zinc-500 transition hover:border-[var(--gc-accent-60)] hover:text-[var(--gc-accent)]"
               >
                 <FolderOpen className="h-5 w-5 shrink-0" />
                 <span className="line-clamp-2 break-words px-0.5 text-[10px] font-medium leading-tight text-center">{t("mp.importFolder")}</span>
@@ -665,7 +665,7 @@ async function scanEntry(entry: ScanEntry, currentPath: string[]): Promise<{ fil
               <button
                 onClick={() => setRecordOpen(true)}
                 title={t("mp.recordHint")}
-                className="flex w-[74px] flex-col items-center justify-center gap-1 rounded-lg border border-dashed border-[#2a3546] bg-[#0e1320] px-1 py-3 text-zinc-500 transition hover:border-red-400/60 hover:text-red-400"
+                className="flex w-full flex-col items-center justify-center gap-1 rounded-lg border border-dashed border-[#2a3546] bg-[#0e1320] px-1 py-3 text-zinc-500 transition hover:border-red-400/60 hover:text-red-400"
               >
                 <Mic className="h-5 w-5 shrink-0" />
                 <span className="line-clamp-2 break-words px-0.5 text-[10px] font-medium leading-tight text-center">{t("mp.recordVoice")}</span>

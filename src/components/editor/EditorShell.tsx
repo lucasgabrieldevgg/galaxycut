@@ -14,7 +14,7 @@ import { saveToDisk } from "@/lib/editor/diskProjects";
 import { isDesktopBuild } from "@/lib/editor/desktop";
 import { toast } from "sonner";
 import { useT, t as tr } from "@/lib/editor/i18n";
-import { Loader2, Maximize2 } from "lucide-react";
+import { Loader2, Maximize2, Clapperboard, SlidersHorizontal, X, Film } from "lucide-react";
 import dynamic from "next/dynamic";
 import { TopBar } from "./TopBar";
 import { MediaPanel } from "./MediaPanel";
@@ -370,7 +370,7 @@ export function EditorShell({ onExit }: { onExit: () => void }) {
   }, []);
 
   const editor = isMobile ? (
-    <MobileLayout canvasRef={canvasRef} onExport={() => setExportOpen(true)} />
+    <MobileLayout canvasRef={canvasRef} />
   ) : (
     <div className="flex h-full min-h-0 min-h-0 flex-col">
       <ResizablePanelGroup direction="vertical" className="min-h-0">
@@ -441,47 +441,60 @@ function SubtitleMiniBar() {
   );
 }
 
-// ---------- layout mobile (empilhado) ----------
-function MobileLayout({ canvasRef, onExport }: { canvasRef: React.RefObject<HTMLCanvasElement | null>; onExport: () => void }) {
+// ---------- layout mobile: editor profissional de bolso ----------
+// Mecanismo dos editores mobile pro: preview + timeline sempre visíveis,
+// ferramentas numa barra inferior de alvos grandes e painéis sobem como
+// folha (sheet) por cima da timeline, sem trocar de tela nem esconder o vídeo.
+function MobileLayout({ canvasRef }: { canvasRef: React.RefObject<HTMLCanvasElement | null> }) {
   const t = useT();
   const [panel, setPanel] = useState<"none" | "media" | "inspector">("none");
+  const navBtn = (active: boolean) =>
+    `flex min-h-[52px] flex-1 flex-col items-center justify-center gap-0.5 rounded-xl text-[11px] font-semibold transition-colors ${
+      active ? "bg-[var(--gc-accent-15)] text-[var(--gc-accent)]" : "text-zinc-300 active:bg-[#1c2430]"
+    }`;
   return (
-    <div className="flex h-full min-h-0 flex-col">
-      <div className="flex h-8 shrink-0 items-center gap-1.5 border-b border-[#1c2430] bg-[#10151d] px-2">
-        <button
-          onClick={() => setPanel((p) => (p === "media" ? "none" : "media"))}
-          className={`gc-choice rounded-md px-2.5 py-1 text-[11px] ${panel === "media" ? "bg-[var(--gc-accent-15)] text-[var(--gc-accent)]" : "text-zinc-400"}`}
-        >
-          {t("mp.media")}
-        </button>
-        <button
-          onClick={() => setPanel((p) => (p === "inspector" ? "none" : "inspector"))}
-          className={`gc-choice rounded-md px-2.5 py-1 text-[11px] ${panel === "inspector" ? "bg-[var(--gc-accent-15)] text-[var(--gc-accent)]" : "text-zinc-400"}`}
-        >
-          {t("ed.props")}
-        </button>
-        <span className="ml-auto text-[10px] text-zinc-600">{t("ed.mobile")}</span>
-      </div>
-      {panel !== "none" ? (
-        <div key={panel} className="gc-panel-in min-h-0 flex-1">
-          {panel === "media" ? <MediaPanel /> : <Inspector />}
+    <div className="relative flex h-full min-h-0 flex-col">
+      <div className="flex min-h-0 flex-1 flex-col landscape:flex-row">
+        <div className="gc-panel-in min-h-0 min-w-0 flex-[5] landscape:flex-[5]">
+          <PreviewStage canvasRef={canvasRef} />
         </div>
-      ) : (
-        <div className="flex min-h-0 flex-1 flex-col landscape:flex-row">
-          <div className="gc-panel-in min-h-0 min-w-0 flex-[4] landscape:flex-[5]">
-            <PreviewStage canvasRef={canvasRef} />
+        <div className="gc-panel-in min-h-0 min-w-0 flex-[4] border-t border-[#1c2430] landscape:flex-[6] landscape:border-l landscape:border-t-0">
+          <Timeline />
+        </div>
+      </div>
+
+      {panel !== "none" && (
+        <div className="gc-sheet absolute inset-x-0 bottom-0 z-[60] flex max-h-[68%] flex-col rounded-t-2xl border-t border-[#2a3546] bg-[#0d121b] shadow-[0_-18px_50px_rgba(0,0,0,.65)] landscape:left-auto landscape:right-0 landscape:top-0 landscape:max-h-none landscape:w-[min(420px,55dvw)] landscape:rounded-none landscape:border-l">
+          <div className="flex shrink-0 items-center justify-between px-3 py-2">
+            <span className="mx-auto h-1 w-10 rounded-full bg-[#2a3546] landscape:hidden" aria-hidden />
+            <button
+              onClick={() => setPanel("none")}
+              aria-label={t("misc.close")}
+              className="ml-auto flex h-9 w-9 items-center justify-center rounded-full bg-[#1c2430] text-zinc-200"
+            >
+              <X className="h-4 w-4" />
+            </button>
           </div>
-          <div className="gc-panel-in min-h-0 min-w-0 flex-[3] border-t border-[#1c2430] landscape:flex-[6] landscape:border-l landscape:border-t-0">
-            <Timeline />
+          <div key={panel} className="gc-panel-in min-h-0 w-full min-w-0 flex-1 overflow-hidden [&>*]:w-full [&>*]:min-w-0">
+            {panel === "media" ? <MediaPanel /> : <Inspector />}
           </div>
         </div>
       )}
-      <button
-        onClick={onExport}
-        className="gc-cta gc-safe-bottom h-11 w-full shrink-0 landscape:h-9 bg-[var(--gc-accent)] text-sm font-bold text-black transition-colors duration-150 active:bg-[var(--gc-accent-hover)]"
+
+      <nav
+        aria-label="Editor"
+        className="relative z-[70] flex shrink-0 items-stretch gap-1 border-t border-[#1c2430] bg-[#0a0e15] px-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] pt-1.5"
       >
-        {t("ed.export")}
-      </button>
+        <button onClick={() => setPanel((p) => (p === "media" ? "none" : "media"))} className={navBtn(panel === "media")} aria-pressed={panel === "media"}>
+          <Clapperboard className="h-5 w-5" /> {t("mp.media")}
+        </button>
+        <button onClick={() => setPanel("none")} className={navBtn(panel === "none")} aria-pressed={panel === "none"}>
+          <Film className="h-5 w-5" /> {t("tl.timeline")}
+        </button>
+        <button onClick={() => setPanel((p) => (p === "inspector" ? "none" : "inspector"))} className={navBtn(panel === "inspector")} aria-pressed={panel === "inspector"}>
+          <SlidersHorizontal className="h-5 w-5" /> {t("ed.props")}
+        </button>
+      </nav>
     </div>
   );
 }
