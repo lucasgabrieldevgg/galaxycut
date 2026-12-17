@@ -149,7 +149,7 @@ export function AudioFiltersDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-xl max-h-[88vh] overflow-y-auto border-[#232d3d] bg-[#10141d] text-zinc-200">
+      <DialogContent className="max-w-xl max-h-[88dvh] overflow-y-auto border-[#232d3d] bg-[#10141d] text-zinc-200">
         <DialogHeader>
           <div className="flex items-center justify-between pr-8">
             <DialogTitle className="flex items-center gap-2 text-base font-semibold">

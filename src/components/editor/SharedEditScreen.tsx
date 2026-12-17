@@ -177,7 +177,7 @@ export function SharedEditScreen({
 
 function Shell({ children }: { children: React.ReactNode }) {
   return (
-    <div className="flex min-h-screen flex-col items-center justify-center bg-[#080b11] px-4 py-10 text-zinc-200">
+    <div className="flex gc-min-h-dvh flex-col items-center justify-center bg-[#080b11] gc-safe-x py-[clamp(1rem,5dvh,2.5rem)] text-zinc-200">
       <div className="flex w-full max-w-md flex-col items-center">{children}</div>
     </div>
   );
@@ -277,7 +277,7 @@ function ShareViewer({
   // ---- modo VÍDEO DIRETO: tela cheia, toque pausa/retoma, controles esquivos
   if (directMode) {
     return (
-      <div className="flex h-screen w-full flex-col bg-black text-zinc-200 select-none">
+      <div className="flex gc-h-dvh w-full flex-col bg-black text-zinc-200 select-none">
         <div className="relative flex min-h-0 flex-1 items-center justify-center">
           <canvas
             ref={canvasRef}
@@ -293,7 +293,7 @@ function ShareViewer({
             <div className="absolute inset-0 z-20 flex flex-col items-center justify-center gap-3 bg-black/85 backdrop-blur-xs">
               <Loader2 className="h-9 w-9 animate-spin text-[var(--gc-accent)]" />
               <p className="text-sm font-semibold text-zinc-200">{t("shared.preparing")}</p>
-              <div className="h-1.5 w-44 overflow-hidden rounded-full bg-[#1c2430]">
+              <div className="h-1.5 w-[min(11rem,70vw)] overflow-hidden rounded-full bg-[#1c2430]">
                 <div
                   className="h-full rounded-full bg-[var(--gc-accent)] transition-all"
                   style={{ width: `${prep.total ? Math.round((prep.done / prep.total) * 100) : 0}%` }}
@@ -317,7 +317,7 @@ function ShareViewer({
           )}
         </div>
 
-        <footer className="absolute inset-x-0 bottom-0 flex items-center gap-3 bg-gradient-to-t from-black/85 to-transparent px-4 pb-3 pt-10">
+        <footer className="absolute inset-x-0 bottom-0 flex items-center gap-2 bg-gradient-to-t from-black/85 to-transparent px-[max(0.75rem,env(safe-area-inset-left))] pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:gap-3 pt-10">
           <Button
             variant="ghost"
             size="icon"
@@ -327,7 +327,7 @@ function ShareViewer({
           >
             {playing ? <Pause className="h-5 w-5 fill-current" /> : <Play className="ml-0.5 h-5 w-5 fill-current" />}
           </Button>
-          <span className="w-24 shrink-0 font-mono text-[11px] tabular-nums text-zinc-400">
+          <span className="w-auto shrink-0 font-mono text-[10px] sm:w-24 sm:text-[11px] tabular-nums text-zinc-400">
             {fmtTime(playhead)} / {fmtTime(duration)}
           </span>
           <Slider
@@ -360,7 +360,7 @@ function ShareViewer({
               setVolume(v);
               if (muted && v > 0) setMuted(false);
             }}
-            className="gc-range h-1.5 w-16 cursor-pointer accent-[var(--gc-accent)] sm:w-20"
+            className="gc-range hidden h-1.5 w-16 cursor-pointer min-[480px]:block accent-[var(--gc-accent)] sm:w-20"
             aria-label={t("shared.volume")}
           />
 
@@ -383,7 +383,7 @@ function ShareViewer({
   // ---- modo normal (botão “Assistir” na tela de apresentação)
 
   return (
-    <div className="flex h-screen flex-col bg-[#080b11] text-zinc-200">
+    <div className="flex gc-h-dvh flex-col bg-[#080b11] text-zinc-200">
       <header className="flex h-12 shrink-0 items-center gap-2 border-b border-[#1c2430] bg-[#07070a] px-3">
         <Button
           variant="ghost"
@@ -423,7 +423,7 @@ function ShareViewer({
           <div className="absolute inset-0 z-20 flex flex-col items-center justify-center gap-3 rounded-lg bg-[#080b11]/80">
             <Loader2 className="h-8 w-8 animate-spin text-[var(--gc-accent)]" />
             <p className="text-sm font-semibold text-zinc-200">{t("shared.preparing")}</p>
-            <div className="h-1.5 w-44 overflow-hidden rounded-full bg-[#1c2430]">
+            <div className="h-1.5 w-[min(11rem,70vw)] overflow-hidden rounded-full bg-[#1c2430]">
               <div
                 className="h-full rounded-full bg-[var(--gc-accent)] transition-all"
                 style={{ width: `${prep.total ? Math.round((prep.done / prep.total) * 100) : 0}%` }}
@@ -434,7 +434,7 @@ function ShareViewer({
         )}
       </div>
 
-      <footer className="flex h-16 shrink-0 items-center gap-3 border-t border-[#1c2430] bg-[#07070a] px-4">
+      <footer className="flex h-16 shrink-0 items-center gap-1.5 sm:gap-3 border-t border-[#1c2430] bg-[#07070a] px-4">
         <Button
           variant="ghost"
           size="icon"
@@ -470,7 +470,7 @@ function ShareViewer({
         >
           <ChevronRight className="h-4 w-4" />
         </Button>
-        <span className="w-28 shrink-0 font-mono text-[11px] tabular-nums text-zinc-400">
+        <span className="w-auto shrink-0 font-mono text-[10px] sm:w-28 sm:text-[11px] tabular-nums text-zinc-400">
           {fmtTime(playhead)} / {fmtTime(duration)}
         </span>
         <Slider

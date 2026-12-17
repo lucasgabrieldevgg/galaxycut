@@ -40,7 +40,7 @@ export function SettingsDialog({ open, onOpenChange }: { open: boolean; onOpenCh
   const t = useT();
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-h-[88vh] max-w-xl overflow-hidden border-[#232d3d] bg-[#121722] text-zinc-200">
+      <DialogContent className="max-h-[88dvh] max-w-xl overflow-hidden border-[#232d3d] bg-[#121722] text-zinc-200">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <SlidersHorizontal className="h-4 w-4 text-[var(--gc-accent)]" /> {t("st.title")}
@@ -63,7 +63,7 @@ export function SettingsDialog({ open, onOpenChange }: { open: boolean; onOpenCh
 
           {/* ---------- GERAL ---------- */}
           <TabsContent value="geral" className="mt-3">
-            <ScrollArea className="h-[52vh] pr-3">
+            <ScrollArea className="h-[52dvh] pr-3">
               <div className="space-y-5">
                 <LanguageSection />
                 <AccentSection />
@@ -133,7 +133,7 @@ export function SettingsDialog({ open, onOpenChange }: { open: boolean; onOpenCh
 
           {/* ---------- CHAVES DE BUSCA ---------- */}
           <TabsContent value="api" className="mt-3">
-            <ScrollArea className="h-[48vh] pr-3">
+            <ScrollArea className="h-[48dvh] pr-3">
               <StockKeysTab />
             </ScrollArea>
           </TabsContent>
@@ -532,7 +532,7 @@ function ShortcutsTab() {
           <RotateCcw className="h-3 w-3" /> {t("st.scReset")}
         </button>
       </div>
-      <ScrollArea className="h-[44vh] pr-3">
+      <ScrollArea className="h-[44dvh] pr-3">
         <div className="space-y-4">
           {groups.map(([group, items]) => (
             <div key={group}>

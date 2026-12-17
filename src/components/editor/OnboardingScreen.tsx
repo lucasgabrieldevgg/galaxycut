@@ -68,7 +68,7 @@ export function OnboardingScreen({ onDone }: { onDone: () => void }) {
   }
 
   return (
-    <div className="gc-onboard relative flex min-h-screen flex-col items-center overflow-y-auto bg-[#080b11] px-4 py-10 text-zinc-200 timeline-scroll">
+    <div className="gc-onboard relative flex gc-min-h-dvh flex-col items-center overflow-y-auto bg-[#080b11] gc-safe-x py-[clamp(1rem,5dvh,2.5rem)] text-zinc-200 timeline-scroll">
       {/* fundo galáxia */}
       <div
         className="gc-galaxy-drift pointer-events-none fixed inset-0"
@@ -81,9 +81,9 @@ export function OnboardingScreen({ onDone }: { onDone: () => void }) {
         aria-hidden
       />
       <div className="gc-stars pointer-events-none fixed inset-0" aria-hidden />
-      <div className="relative flex w-full max-w-md flex-1 flex-col">
+      <div className="relative flex w-full max-w-md flex-1 min-w-0 flex-col">
         {/* topo: logo + passo */}
-        <div className="gc-rise mb-8 flex flex-col items-center gap-3 text-center">
+        <div className="gc-rise mb-[clamp(1rem,4dvh,2rem)] flex flex-col items-center gap-3 text-center">
           <BrandLogo size={64} />
           <div>
             <h1 className="text-xl font-bold tracking-tight text-zinc-100">
@@ -107,7 +107,7 @@ export function OnboardingScreen({ onDone }: { onDone: () => void }) {
               </h2>
               <p className="mb-4 text-[12px] text-zinc-500">{t("ob.langHint")}</p>
             </div>
-            <div className="grid grid-cols-3 gap-2">
+            <div className="grid grid-cols-3 gap-1.5 min-[380px]:gap-2">
               {LANGUAGES.map((l) => (
                 <button
                   key={l.id}
@@ -133,14 +133,14 @@ export function OnboardingScreen({ onDone }: { onDone: () => void }) {
               </h2>
               <p className="mb-4 text-[12px] text-zinc-500">{t("ob.colorHint")}</p>
             </div>
-            <div className="grid grid-cols-4 gap-2.5">
+            <div className="grid grid-cols-4 gap-2 min-[380px]:gap-2.5">
               {ACCENTS.map((a) => (
                 <button
                   key={a.id}
                   onClick={() => setSettings({ accent: a.id })}
                   title={a.label}
                   aria-label={a.label}
-                  className={`flex h-16 items-center justify-center gc-choice rounded-xl border-2 hover:scale-105 ${
+                  className={`flex h-[clamp(3rem,12dvh,4rem)] items-center justify-center gc-choice rounded-xl border-2 hover:scale-105 ${
                     accent === a.id ? "border-white shadow-[0_0_14px_var(--gc-accent-50)]" : "border-transparent"
                   }`}
                   style={{ background: `linear-gradient(135deg, ${a.hex}, ${a.deep})` }}

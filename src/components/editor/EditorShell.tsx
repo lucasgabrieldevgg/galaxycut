@@ -372,7 +372,7 @@ export function EditorShell({ onExit }: { onExit: () => void }) {
   const editor = isMobile ? (
     <MobileLayout canvasRef={canvasRef} onExport={() => setExportOpen(true)} />
   ) : (
-    <div className="flex h-[calc(100vh-3rem)] min-h-0 flex-col">
+    <div className="flex h-full min-h-0 min-h-0 flex-col">
       <ResizablePanelGroup direction="vertical" className="min-h-0">
         <ResizablePanel defaultSize={58} minSize={38}>
           <ResizablePanelGroup direction="horizontal">
@@ -398,7 +398,7 @@ export function EditorShell({ onExit }: { onExit: () => void }) {
   );
 
   return (
-    <div className="gc-fade-in flex h-screen flex-col overflow-hidden bg-[#080b11] text-zinc-200">
+    <div className="gc-fade-in flex gc-h-dvh flex-col overflow-hidden bg-[#080b11] text-zinc-200">
       <TopBar onExport={() => setExportOpen(true)} onExit={onExit} />
       <main className="min-h-0 flex-1">{editor}</main>
       <ExportDialog open={exportOpen} onOpenChange={setExportOpen} />
@@ -428,12 +428,12 @@ function SubtitleMiniBar() {
         job.setMinimized(false);
         job.setOpen(true);
       }}
-      className="gc-pop-centered fixed left-1/2 top-14 z-40 flex -translate-x-1/2 items-center gap-2 rounded-full border border-[var(--gc-accent-40)] bg-[#121722]/95 px-4 py-1.5 shadow-[0_0_18px_var(--gc-accent-25)] backdrop-blur transition-colors duration-150 hover:border-[var(--gc-accent)]"
+      className="gc-pop-centered fixed left-1/2 top-14 z-40 flex max-w-[calc(100dvw-1rem)] -translate-x-1/2 items-center gap-2 rounded-full border border-[var(--gc-accent-40)] bg-[#121722]/95 px-4 py-1.5 shadow-[0_0_18px_var(--gc-accent-25)] backdrop-blur transition-colors duration-150 hover:border-[var(--gc-accent)]"
       title={tr("sub.miniOpen")}
     >
       <Loader2 className="h-3.5 w-3.5 animate-spin text-[var(--gc-accent)]" />
       <span className="text-[11px] font-medium text-zinc-200">{tr("sub.minimized", { pct })}</span>
-      <span className="h-1.5 w-24 overflow-hidden rounded-full bg-[#1c2430]">
+      <span className="h-1.5 w-16 overflow-hidden min-[480px]:w-24 rounded-full bg-[#1c2430]">
         <span className="block h-full rounded-full bg-[var(--gc-accent)] transition-[width] duration-200 ease-linear" style={{ width: `${pct}%` }} />
       </span>
       <Maximize2 className="h-3 w-3 text-zinc-500" />
@@ -467,18 +467,18 @@ function MobileLayout({ canvasRef, onExport }: { canvasRef: React.RefObject<HTML
           {panel === "media" ? <MediaPanel /> : <Inspector />}
         </div>
       ) : (
-        <>
-          <div className="gc-panel-in min-h-0 flex-[4]">
+        <div className="flex min-h-0 flex-1 flex-col landscape:flex-row">
+          <div className="gc-panel-in min-h-0 min-w-0 flex-[4] landscape:flex-[5]">
             <PreviewStage canvasRef={canvasRef} />
           </div>
-          <div className="gc-panel-in min-h-0 flex-[3] border-t border-[#1c2430]">
+          <div className="gc-panel-in min-h-0 min-w-0 flex-[3] border-t border-[#1c2430] landscape:flex-[6] landscape:border-l landscape:border-t-0">
             <Timeline />
           </div>
-        </>
+        </div>
       )}
       <button
         onClick={onExport}
-        className="gc-cta h-9 w-full shrink-0 bg-[var(--gc-accent)] text-sm font-bold text-black transition-colors duration-150 active:bg-[var(--gc-accent-hover)] md:hidden"
+        className="gc-cta gc-safe-bottom h-11 w-full shrink-0 landscape:h-9 bg-[var(--gc-accent)] text-sm font-bold text-black transition-colors duration-150 active:bg-[var(--gc-accent-hover)]"
       >
         {t("ed.export")}
       </button>

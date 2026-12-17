@@ -457,7 +457,7 @@ function TrimDialogInner({
 
   return (
     <Dialog open onOpenChange={(v) => !v && closeDialog()}>
-      <DialogContent className="flex max-h-[92vh] w-[min(980px,94vw)] max-w-[min(980px,94vw)] flex-col overflow-hidden border-[#232d3d] bg-[#0c1017] text-zinc-200">
+      <DialogContent className="flex max-h-[92dvh] w-[min(980px,94vw)] max-w-[min(980px,94vw)] flex-col overflow-hidden border-[#232d3d] bg-[#0c1017] text-zinc-200">
         <DialogHeader className="shrink-0">
           <DialogTitle className="flex items-center gap-2 text-base">
             <Scissors className="h-4 w-4 text-[var(--gc-accent)]" /> {t("trim.title")}
@@ -472,7 +472,7 @@ function TrimDialogInner({
             <video
               ref={videoRef}
               src={url ?? undefined}
-              className="max-h-[42vh] w-auto max-w-full"
+              className="max-h-[42dvh] w-auto max-w-full"
               playsInline
               preload="auto"
               onLoadedMetadata={(e) => {

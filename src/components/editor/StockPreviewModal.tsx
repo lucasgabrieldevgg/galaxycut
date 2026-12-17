@@ -179,7 +179,7 @@ export function StockPreviewModal({ item, open, onOpenChange, onAddStock }: Stoc
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
         showCloseButton={false}
-        className="w-[94vw] sm:max-w-3xl md:max-w-4xl lg:max-w-5xl max-h-[92vh] flex flex-col border border-[#232d3d] bg-[#0e1320] text-zinc-100 p-0 overflow-hidden shadow-2xl rounded-2xl gap-0 z-50"
+        className="w-[94dvw] sm:max-w-3xl md:max-w-4xl lg:max-w-5xl max-h-[92dvh] flex flex-col border border-[#232d3d] bg-[#0e1320] text-zinc-100 p-0 overflow-hidden shadow-2xl rounded-2xl gap-0 z-50"
       >
         {/* Header Superior Limpo e Alinhado */}
         <DialogHeader className="shrink-0 px-4 py-3 border-b border-[#1c2430] flex flex-row items-center justify-between gap-3 bg-[#111724]">
@@ -230,7 +230,7 @@ export function StockPreviewModal({ item, open, onOpenChange, onAddStock }: Stoc
             vídeo (v9.1: antes era achatado num teto de 50vh e parecia faixa) */}
         <div
           ref={viewportRef}
-          className="relative flex-1 min-h-[240px] max-h-[74vh] w-full bg-black flex items-center justify-center overflow-hidden select-none"
+          className="relative flex-1 min-h-[240px] max-h-[74dvh] w-full bg-black flex items-center justify-center overflow-hidden select-none"
         >
           {loading && (
             <div className="absolute inset-0 z-30 flex flex-col items-center justify-center bg-black/75 backdrop-blur-xs gap-2">
@@ -321,7 +321,7 @@ export function StockPreviewModal({ item, open, onOpenChange, onAddStock }: Stoc
                     ? { aspectRatio: `${item.width} / ${item.height}` }
                     : undefined
                 }
-                className="max-h-[74vh] min-h-[240px] max-w-full cursor-pointer object-contain"
+                className="max-h-[74dvh] min-h-[240px] max-w-full cursor-pointer object-contain"
               />
               {/* Botão de Tela Cheia no Viewport */}
               <button

@@ -124,7 +124,7 @@ export function BatchAudioDialog({ open, onOpenChange }: { open: boolean; onOpen
   return (
     <>
       <Dialog open={open} onOpenChange={onOpenChange}>
-        <DialogContent className="max-w-xl max-h-[85vh] overflow-hidden flex flex-col border-[#232d3d] bg-[#10141d] text-zinc-200">
+        <DialogContent className="max-w-xl max-h-[85dvh] overflow-hidden flex flex-col border-[#232d3d] bg-[#10141d] text-zinc-200">
           <DialogHeader>
             <div className="flex items-center gap-2">
               <Wand2 className="h-5 w-5 text-[var(--gc-accent)]" />

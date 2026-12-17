@@ -74,7 +74,7 @@ export function AiModelsDialog({ open, onOpenChange }: { open: boolean; onOpenCh
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-h-[85vh] max-w-lg overflow-y-auto border-[#232d3d] bg-[#0c1017] text-zinc-200">
+      <DialogContent className="max-h-[85dvh] max-w-lg overflow-y-auto border-[#232d3d] bg-[#0c1017] text-zinc-200">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2 text-base">
             <Bot className="h-4 w-4 text-[var(--gc-accent)]" /> {t("ai.title")}

@@ -210,7 +210,7 @@ export function SubtitleDialog() {
         job.setOpen(v);
       }}
     >
-      <DialogContent className="max-h-[92vh] max-w-xl overflow-y-auto border-[#232d3d] bg-[#121722] text-zinc-200">
+      <DialogContent className="max-h-[92dvh] max-w-xl overflow-y-auto border-[#232d3d] bg-[#121722] text-zinc-200">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2 pr-6">
             <Sparkles className="h-5 w-5 text-[var(--gc-accent)]" /> {t("sub.title")}

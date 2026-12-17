@@ -139,7 +139,7 @@ export function SilenceDialog({ open, onOpenChange }: { open: boolean; onOpenCha
 
   return (
     <Dialog open={open} onOpenChange={(v) => !busy && onOpenChange(v)}>
-      <DialogContent className="max-h-[90vh] max-w-lg overflow-y-auto border-[#232d3d] bg-[#121722] text-zinc-200">
+      <DialogContent className="max-h-[90dvh] max-w-lg overflow-y-auto border-[#232d3d] bg-[#121722] text-zinc-200">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <AudioLines className="h-4 w-4 text-[var(--gc-accent)]" /> {t("sd.title")}

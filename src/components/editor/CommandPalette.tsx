@@ -69,7 +69,7 @@ export function CommandPalette({
 
   return (
     <div
-      className="fixed inset-0 z-[95] flex items-start justify-center bg-black/60 px-4 pt-[12vh]"
+      className="fixed inset-0 z-[95] flex items-start justify-center bg-black/60 px-4 pt-[12dvh]"
       onPointerDown={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
@@ -114,7 +114,7 @@ export function CommandPalette({
             Esc
           </kbd>
         </div>
-        <div ref={listRef} role="listbox" aria-label={t("cp.placeholder")} className="max-h-[46vh] overflow-y-auto p-1.5">
+        <div ref={listRef} role="listbox" aria-label={t("cp.placeholder")} className="max-h-[46dvh] overflow-y-auto p-1.5">
           {results.length === 0 && (
             <p className="px-3 py-6 text-center text-xs text-zinc-400">{t("cp.empty")}</p>
           )}

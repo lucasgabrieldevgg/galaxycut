@@ -34,7 +34,8 @@ import {
   Combine, ListChecks, X, MonitorPlay, Sparkles, MoreHorizontal,
 } from "lucide-react";
 
-const HEADER_W = 128;
+const headerW = () =>
+  typeof window === "undefined" ? 128 : window.innerWidth < 480 ? 88 : window.innerWidth < 900 ? 104 : 128;
 const RULER_H = 28;
 const TRACK_H: Record<string, number> = { text: 46, video: 62, audio: 50 };
 const MEDIA_DND_TYPE = "application/x-galaxycut-media";
@@ -227,8 +228,8 @@ function startClipDrag(
         scrollDelta = Math.max(4, intensity);
       }
       // Perto da borda esquerda -> rola a timeline pra trás
-      else if (lastClientX < viewRect.left + HEADER_W + 70) {
-        const intensity = Math.min(40, (viewRect.left + HEADER_W + 70 - lastClientX) * 0.75);
+      else if (lastClientX < viewRect.left + headerW() + 70) {
+        const intensity = Math.min(40, (viewRect.left + headerW() + 70 - lastClientX) * 0.75);
         scrollDelta = -Math.max(4, intensity);
       }
 
@@ -281,6 +282,12 @@ export function Timeline() {
   const t = useT();
 
   const [zoom, setZoom] = useState(64);
+  const [, setViewportTick] = useState(0);
+  useEffect(() => {
+    const onResize = () => setViewportTick((v) => v + 1);
+    addEventListener("resize", onResize);
+    return () => removeEventListener("resize", onResize);
+  }, []);
   const [snapX, setSnapX] = useState<number | null>(null); // guia de encaixe (px)
   const [dropHint, setDropHint] = useState<{ t: number; trackId: string; occupied: boolean } | null>(null);
   const [silenceOpen, setSilenceOpen] = useState(false);
@@ -329,7 +336,7 @@ export function Timeline() {
       const el = scrollRef.current;
       if (!el) return;
       const x = s.playhead * zoom;
-      const viewL = el.scrollLeft + HEADER_W;
+      const viewL = el.scrollLeft + headerW();
       const viewR = el.scrollLeft + el.clientWidth;
       const maxScroll = Math.max(0, el.scrollWidth - el.clientWidth);
       if (s.playing) {
@@ -380,7 +387,7 @@ export function Timeline() {
     if (!r) return 0;
     // o conteúdo da faixa começa DEPOIS do cabeçalho fixo (128px) — sem descontar
     // isso o clipe caía 128px/zoom NA FRENTE de onde o mouse soltou (o bug do "aparece lá na frente")
-    return Math.max(0, (clientX - r.left - HEADER_W) / zoom);
+    return Math.max(0, (clientX - r.left - headerW()) / zoom);
   };
 
   /** tempo de soltura com ímã: borda dos clipes, seta e INÍCIO da timeline */
@@ -514,7 +521,7 @@ export function Timeline() {
     if (!contentEl || !scrollEl) return;
 
     const cRect = contentEl.getBoundingClientRect();
-    const startX = Math.max(0, e.clientX - cRect.left - HEADER_W);
+    const startX = Math.max(0, e.clientX - cRect.left - headerW());
     const startY = Math.max(0, e.clientY - cRect.top);
 
     const initial = {
@@ -577,14 +584,14 @@ export function Timeline() {
         scrollDelta = Math.max(4, intensity);
       }
       // Perto da borda esquerda -> rola suavemente pra trás
-      else if (m.clientX < viewRect.left + HEADER_W + 50) {
-        const intensity = Math.min(30, (viewRect.left + HEADER_W + 50 - m.clientX) * 0.5);
+      else if (m.clientX < viewRect.left + headerW() + 50) {
+        const intensity = Math.min(30, (viewRect.left + headerW() + 50 - m.clientX) * 0.5);
         scrollDelta = -Math.max(4, intensity);
       }
 
       if (scrollDelta !== 0) {
         sEl.scrollLeft += scrollDelta;
-        const newCurX = Math.max(0, m.clientX - cEl.getBoundingClientRect().left - HEADER_W);
+        const newCurX = Math.max(0, m.clientX - cEl.getBoundingClientRect().left - headerW());
         m.currentX = newCurX;
         setMarquee({ ...m });
         updateSelection(newCurX, m.currentY);
@@ -599,7 +606,7 @@ export function Timeline() {
       const cEl = contentRef.current;
       if (!m || !cEl) return;
 
-      const curX = Math.max(0, ev.clientX - cEl.getBoundingClientRect().left - HEADER_W);
+      const curX = Math.max(0, ev.clientX - cEl.getBoundingClientRect().left - headerW());
       const curY = Math.max(0, ev.clientY - cEl.getBoundingClientRect().top);
       m.currentX = curX;
       m.currentY = curY;
@@ -649,7 +656,7 @@ export function Timeline() {
   return (
     <div className="relative flex h-full min-h-0 flex-col bg-[#0c1017]">
       {/* toolbar */}
-      <div className="flex h-10 shrink-0 items-center gap-1 border-b border-[#1c2430] bg-[#10151d] px-2">
+      <div className="gc-toolbar-scroll flex h-10 shrink-0 items-center gap-1 border-b border-[#1c2430] bg-[#10151d] px-2">
         <TooltipProvider delayDuration={400}>
           <Button
             variant="ghost"
@@ -765,8 +772,8 @@ export function Timeline() {
                   onClick={() => setSettings({ playheadMode: m.id as PlayheadMode })}
                   className={`gap-2 text-xs ${playheadMode === m.id ? "text-[var(--gc-accent)]" : ""}`}
                 >
-                  <span className="w-28">{tr(`pm.${m.id}`)}</span>
-                  <span className="w-40 truncate text-[10px] text-zinc-500">{tr(`pm.${m.id}Hint`)}</span>
+                  <span className="w-20 min-[480px]:w-28">{tr(`pm.${m.id}`)}</span>
+                  <span className="hidden w-40 truncate min-[560px]:block text-[10px] text-zinc-500">{tr(`pm.${m.id}Hint`)}</span>
                 </DropdownMenuItem>
               ))}
             </DropdownMenuContent>
@@ -807,7 +814,7 @@ export function Timeline() {
             <Button variant="ghost" size="icon" className="h-7 w-7 text-zinc-400" onClick={() => setZoom((z) => Math.max(8, z / 1.4))} aria-label={t("tl.zoomOut")}>
               <ZoomOut className="h-3.5 w-3.5" />
             </Button>
-            <Slider value={[zoom]} min={8} max={240} step={1} onValueChange={(v) => setZoom(v[0])} className="w-24" aria-label={t("tl.zoomIn")} />
+            <Slider value={[zoom]} min={8} max={240} step={1} onValueChange={(v) => setZoom(v[0])} className="w-14 min-[560px]:w-24" aria-label={t("tl.zoomIn")} />
             <Button variant="ghost" size="icon" className="h-7 w-7 text-zinc-400" onClick={() => setZoom((z) => Math.min(240, z * 1.4))} aria-label={t("tl.zoomIn")}>
               <ZoomIn className="h-3.5 w-3.5" />
             </Button>
@@ -820,7 +827,7 @@ export function Timeline() {
               onClick={() => {
                 const el = scrollRef.current;
                 if (!el || duration <= 0) return;
-                setZoom(Math.max(8, (el.clientWidth - HEADER_W - 60) / duration));
+                setZoom(Math.max(8, (el.clientWidth - headerW() - 60) / duration));
                 el.scrollLeft = 0;
               }}
             >
@@ -860,10 +867,10 @@ export function Timeline() {
           }
         }}
       >
-        <div ref={contentRef} className="relative" style={{ width: contentW + HEADER_W, minHeight: "100%" }}>
+        <div ref={contentRef} className="relative" style={{ width: contentW + headerW(), minHeight: "100%" }}>
           {/* régua — também aceita soltar mídia (cai na faixa certa) */}
           <div className="sticky top-0 z-40 flex" style={{ height: RULER_H }}>
-            <div className="sticky left-0 z-50 flex shrink-0 items-center border-b border-r border-[#1c2430] bg-[#10151d] px-2 text-[9px] font-semibold uppercase tracking-wider text-zinc-600" style={{ width: HEADER_W }}>
+            <div className="sticky left-0 z-50 flex shrink-0 items-center border-b border-r border-[#1c2430] bg-[#10151d] px-2 text-[9px] font-semibold uppercase tracking-wider text-zinc-600" style={{ width: headerW() }}>
               Timeline
             </div>
             <div
@@ -962,7 +969,7 @@ export function Timeline() {
                   >
                     <div
                       className="sticky left-0 z-40 flex shrink-0 cursor-context-menu items-center gap-1 border-r border-[#1c2430] bg-[#0e1320] px-2"
-                      style={{ width: HEADER_W }}
+                      style={{ width: headerW() }}
                       title={t("tm.options")}
                     >
                       <span className="flex-1 truncate text-[10px] font-medium text-zinc-400">{track.name}</span>
@@ -1041,7 +1048,7 @@ export function Timeline() {
             <div
               className="pointer-events-none absolute z-30 rounded border border-[var(--gc-accent)] bg-[var(--gc-accent)]/20 shadow-[0_0_12px_var(--gc-accent-25)]"
               style={{
-                left: HEADER_W + Math.min(marquee.startX, marquee.currentX),
+                left: headerW() + Math.min(marquee.startX, marquee.currentX),
                 top: Math.min(marquee.startY, marquee.currentY),
                 width: Math.max(2, Math.abs(marquee.currentX - marquee.startX)),
                 height: Math.max(2, Math.abs(marquee.currentY - marquee.startY)),
@@ -1051,7 +1058,7 @@ export function Timeline() {
 
           {/* guia de encaixe (linha laranja) */}
           {snapX !== null && (
-            <div className="pointer-events-none absolute inset-y-0 z-30 w-[2px] -translate-x-1/2 bg-amber-400/80 shadow-[0_0_8px_rgba(251,191,36,0.6)]" style={{ left: HEADER_W + snapX }} aria-hidden />
+            <div className="pointer-events-none absolute inset-y-0 z-30 w-[2px] -translate-x-1/2 bg-amber-400/80 shadow-[0_0_8px_rgba(251,191,36,0.6)]" style={{ left: headerW() + snapX }} aria-hidden />
           )}
           {/* indicador de soltar — verde = cai onde soltou; âmbar = espaço ocupado,
               mostra o vão livre mais próximo onde o clipe vai entrar */}
@@ -1060,7 +1067,7 @@ export function Timeline() {
               className={`pointer-events-none absolute bottom-1 z-30 w-[2px] -translate-x-1/2 shadow-[0_0_8px_var(--gc-accent-8)] ${
                 dropHint.occupied ? "bg-amber-400 shadow-[0_0_8px_rgba(251,191,36,0.9)]" : "bg-[var(--gc-accent)]"
               }`}
-              style={{ left: HEADER_W + dropHint.t * zoom, top: rowTop[dropHint.trackId] ?? RULER_H, height: TRACK_H[tracks.find((t) => t.id === dropHint.trackId)?.kind ?? "video"] ?? 56 }}
+              style={{ left: headerW() + dropHint.t * zoom, top: rowTop[dropHint.trackId] ?? RULER_H, height: TRACK_H[tracks.find((t) => t.id === dropHint.trackId)?.kind ?? "video"] ?? 56 }}
               aria-hidden
             >
               {dropHint.occupied && (
@@ -1077,9 +1084,9 @@ export function Timeline() {
       </div>
 
       {clips.length === 0 && (
-        <div className="pointer-events-none absolute inset-x-0 bottom-8 flex justify-center">
+        <div className="pointer-events-none absolute bottom-8 right-2 flex justify-center" style={{ left: headerW() + 8 }}>
           <p
-            className="rounded-full border border-[#232d3d] bg-[#121722]/95 px-4 py-2 text-[11px] text-zinc-500"
+            className="w-full min-w-0 flex-1 max-w-xl rounded-2xl border border-[#232d3d] bg-[#121722]/95 px-3 py-2 whitespace-normal break-words text-center text-[11px] leading-snug text-zinc-500 sm:rounded-full sm:px-4"
             dangerouslySetInnerHTML={{
               __html: t("tl.empty").replace("arraste pra cá", "<b class='text-[var(--gc-accent)]'>arraste pra cá</b>").replace(/click on the \+/i, "<b class='text-[var(--gc-accent)]'>click on the +</b>").replace("arrastra aquí", "<b class='text-[var(--gc-accent)]'>arrastra aquí</b>"),
             }}
@@ -1287,7 +1294,7 @@ function TransitionJunction({
           <ArrowRightFromLine className="h-2.5 w-2.5" />
         </button>
       </PopoverTrigger>
-      <PopoverContent side="top" className="w-60 border-[#232d3d] bg-[#121722] text-zinc-200" sideOffset={6}>
+      <PopoverContent side="top" className="w-[min(15rem,calc(100dvw-1rem))] border-[#232d3d] bg-[#121722] text-zinc-200" sideOffset={6}>
         <p className="mb-1.5 text-[11px] font-semibold uppercase tracking-wide text-zinc-400">{tr("cm.transitionMenu")}</p>
         <p className="mb-2 text-[10px] text-zinc-500">{tr("cm.transitionMenu")}</p>
         <div className="mb-2 grid grid-cols-2 gap-1">
@@ -1330,7 +1337,7 @@ function PlayheadMarker({ zoom }: { zoom: number }) {
   return (
     <div
       className="pointer-events-none absolute inset-y-0 z-30 w-0"
-      style={{ left: HEADER_W + playhead * zoom }}
+      style={{ left: headerW() + playhead * zoom }}
       aria-hidden
     >
       <div className="absolute inset-y-0 w-[2px] -translate-x-1/2 bg-red-500 shadow-[0_0_6px_rgba(239,68,68,0.7)]" />

@@ -104,7 +104,7 @@ export function NewProjectDialog({
 
   return (
     <Dialog open={open} onOpenChange={close}>
-      <DialogContent className="max-h-[92vh] max-w-md overflow-y-auto border-[#232d3d] bg-[#121722] text-zinc-200">
+      <DialogContent className="max-h-[92dvh] max-w-md overflow-y-auto border-[#232d3d] bg-[#121722] text-zinc-200">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <Film className="h-4 w-4 text-[var(--gc-accent)]" /> {t("np.title")}

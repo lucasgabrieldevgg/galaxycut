@@ -13,7 +13,8 @@
  * Skip/Esc/Enter/Espaço saem na hora. Reduced-motion: estático curto, sem som.
  * Clique do play: som REAL de mouse ("left mouse click" por Gee-Jay,
  * CC0 — freesound.org/people/Gee-Jay/sounds/172503), embutido em MP3.
- * Som só aqui. Sem gesto o navegador pode bloquear (mudo aceitável).
+ * Som só aqui. Autoplay pode bloquear: desbloqueia no 1º toque/tecla
+ * durante a intro e o clique toca nesse gesto (Skip continua sem som).
  */
 import { useEffect, useRef, useState } from "react";
 import styles from "./GalaxyIntro.module.css";
@@ -32,32 +33,99 @@ function audioCtx() {
   const AC = window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
   return AC ? new AC() : null;
 }
-const CLICK_MP3 = "data:audio/mpeg;base64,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";
-function clickSound() {
-  try {
-    const a = new Audio(CLICK_MP3);
-    a.volume = 0.9;
-    void a.play().catch(() => { /* autoplay bloqueado: mudo aceitável */ });
-  } catch { /* mudo é aceitável */ }
+const CLICK_WAV = "data:audio/wav;base64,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";
+type IntroAudio = {
+  ctx: AudioContext;
+  master: GainNode;
+  clickBuffer: AudioBuffer | null;
+  clickPlayed: boolean;
+  whooshPlayed: boolean;
+  ready: Promise<void>;
+};
+
+function createIntroAudio(): IntroAudio | null {
+  const ctx = audioCtx();
+  if (!ctx) return null;
+  // Limiter de verdade: pico alto e audível no alto-falante do celular,
+  // sem clipar. O clique foi remontado (down+up juntos, 91 ms), comprimido
+  // e normalizado: pico -1,3 dB, média -19,7 dB (antes: pico estourado
+  // 0,3 dB só aos 145 ms e média -27,9 dB — tarde e baixo).
+  const limiter = ctx.createDynamicsCompressor();
+  limiter.threshold.value = -6;
+  limiter.knee.value = 0;
+  limiter.ratio.value = 12;
+  limiter.attack.value = 0.001;
+  limiter.release.value = 0.08;
+  const master = ctx.createGain();
+  master.gain.value = 0.98;
+  master.connect(limiter);
+  limiter.connect(ctx.destination);
+  const state: IntroAudio = {
+    ctx, master, clickBuffer: null, clickPlayed: false, whooshPlayed: false,
+    ready: Promise.resolve(),
+  };
+  state.ready = (async () => {
+    try {
+      const bytes = Uint8Array.from(atob(CLICK_WAV.split(",")[1]), (c) => c.charCodeAt(0));
+      state.clickBuffer = await ctx.decodeAudioData(bytes.buffer.slice(0) as ArrayBuffer);
+    } catch { /* sem buffer: whoosh ainda funciona */ }
+  })();
+  return state;
 }
-function boomSound() {
-  try {
-    const ctx = audioCtx(); if (!ctx) return;
-    if (ctx.state !== "running") { void ctx.close().catch(() => {}); return; }
-    const t = ctx.currentTime, len = Math.floor(ctx.sampleRate * 0.9);
-    const buf = ctx.createBuffer(1, len, ctx.sampleRate), d = buf.getChannelData(0);
-    for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * (i / len);
-    const src = ctx.createBufferSource(); src.buffer = buf;
-    const f = ctx.createBiquadFilter(); f.type = "bandpass"; f.Q.value = 1.1;
-    f.frequency.setValueAtTime(240, t);
-    f.frequency.exponentialRampToValueAtTime(3400, t + 0.75);
-    const g = ctx.createGain();
-    g.gain.setValueAtTime(0.0001, t);
-    g.gain.exponentialRampToValueAtTime(0.22, t + 0.7);
-    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.95);
-    src.connect(f); f.connect(g); g.connect(ctx.destination); src.start(t);
-    setTimeout(() => void ctx.close().catch(() => {}), 1200);
-  } catch { /* mudo é aceitável */ }
+
+function playClickAt(audio: IntroAudio, when: number) {
+  if (audio.clickPlayed || !audio.clickBuffer) return;
+  audio.clickPlayed = true;
+  const src = audio.ctx.createBufferSource();
+  src.buffer = audio.clickBuffer;
+  const gain = audio.ctx.createGain();
+  gain.gain.value = 1.15;
+  src.connect(gain);
+  gain.connect(audio.master);
+  src.start(Math.max(when, audio.ctx.currentTime));
+}
+
+/** Whoosh sincronizado: cresce a partir de BOOM-380 ms, pico logo após a
+ *  explosão visual (BOOM) + baque grave curto. Se o desbloqueio vier tarde,
+ *  entra na fase atual do envelope em vez de atrasar o som inteiro. */
+function playWhooshAt(audio: IntroAudio, boomCtxTime: number) {
+  if (audio.whooshPlayed) return;
+  audio.whooshPlayed = true;
+  const { ctx, master } = audio;
+  const now = ctx.currentTime;
+  const start = Math.max(now, boomCtxTime - 0.38);
+  const len = Math.floor(ctx.sampleRate * 1.3);
+  const buf = ctx.createBuffer(1, len, ctx.sampleRate);
+  const d = buf.getChannelData(0);
+  let last = 0;
+  for (let i = 0; i < len; i++) {
+    const white = Math.random() * 2 - 1;
+    last = last * 0.72 + white * 0.28; // ruído mais encorpado p/ celular
+    d[i] = last * 2.4;
+  }
+  const src = ctx.createBufferSource(); src.buffer = buf;
+  const filter = ctx.createBiquadFilter(); filter.type = "bandpass"; filter.Q.value = 0.9;
+  filter.frequency.setValueAtTime(320, start);
+  filter.frequency.exponentialRampToValueAtTime(4200, boomCtxTime + 0.12);
+  filter.frequency.exponentialRampToValueAtTime(700, boomCtxTime + 0.85);
+  const gain = ctx.createGain();
+  gain.gain.setValueAtTime(0.0001, start);
+  gain.gain.exponentialRampToValueAtTime(0.28, Math.max(start + 0.01, boomCtxTime - 0.1));
+  gain.gain.exponentialRampToValueAtTime(0.78, boomCtxTime + 0.08);
+  gain.gain.exponentialRampToValueAtTime(0.0001, boomCtxTime + 0.9);
+  src.connect(filter); filter.connect(gain); gain.connect(master);
+  src.start(start, Math.max(0, now - start));
+  src.stop(boomCtxTime + 0.95);
+  // baque da explosão, no frame do BOOM
+  const osc = ctx.createOscillator(); osc.type = "sine";
+  osc.frequency.setValueAtTime(120, boomCtxTime);
+  osc.frequency.exponentialRampToValueAtTime(42, boomCtxTime + 0.42);
+  const thump = ctx.createGain();
+  thump.gain.setValueAtTime(0.0001, boomCtxTime);
+  thump.gain.exponentialRampToValueAtTime(0.5, boomCtxTime + 0.02);
+  thump.gain.exponentialRampToValueAtTime(0.0001, boomCtxTime + 0.45);
+  osc.connect(thump); thump.connect(master);
+  osc.start(boomCtxTime); osc.stop(boomCtxTime + 0.5);
 }
 
 export function GalaxyIntro({ onDone }: { ready?: boolean; onDone: () => void }) {
@@ -79,6 +147,35 @@ export function GalaxyIntro({ onDone }: { ready?: boolean; onDone: () => void })
     const stars = q<HTMLCanvasElement>("[data-stars]")!;
     const clips = Array.from(root.querySelectorAll<HTMLElement>("[data-clip]"));
     let clicked = false, boomed = false, raf = 0;
+    const reducedEarly = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const audio = reducedEarly ? null : createIntroAudio();
+    const introStart = performance.now();
+    const elapsed = () => performance.now() - introStart;
+    // Agenda clique+whoosh nos instantes visuais assim que o áudio libera.
+    // Sem gesto o contexto nasce suspenso (autoplay): fica pendente e o
+    // primeiro toque/tecla durante a intro desbloqueia e toca na hora.
+    const scheduleAudio = async () => {
+      if (!audio || doneRef.current) return;
+      try { await audio.ctx.resume(); } catch { return; }
+      await audio.ready;
+      if (audio.ctx.state !== "running" || doneRef.current) return;
+      const nowCtx = audio.ctx.currentTime;
+      const e = elapsed();
+      if (!audio.clickPlayed) playClickAt(audio, nowCtx + Math.max(0, CLICK - e) / 1000);
+      if (!audio.whooshPlayed && e < BOOM + 250) {
+        playWhooshAt(audio, nowCtx + (BOOM - e) / 1000);
+      }
+    };
+    void scheduleAudio();
+    const unlock = (e: Event) => {
+      const target = e.target as HTMLElement | null;
+      if (target?.closest?.("[data-skip]")) return; // Skip: sem som, sem travar
+      if (e instanceof KeyboardEvent && ["Escape", "Enter", " "].includes(e.key)) return;
+      void scheduleAudio();
+    };
+    addEventListener("pointerdown", unlock, true);
+    addEventListener("touchstart", unlock, { capture: true, passive: true });
+    addEventListener("keydown", unlock, true);
 
     const drawStars = () => {
       const x = stars.getContext("2d"); if (!x) return;
@@ -138,7 +235,7 @@ export function GalaxyIntro({ onDone }: { ready?: boolean; onDone: () => void })
       editor.style.opacity = String(rise * (1 - dissolve));
       editor.style.filter = dissolve ? `blur(${dissolve * 16}px) brightness(${1 + dissolve * 1.6})` : "none";
       editor.style.transform =
-        `translate(-50%,${lerp(-46, -50, rise)}%) translateX(${shake + tilt * 170}px)` +
+        `translate(-50%,${lerp(-46, -50, rise)}%) translateX(${shake + tilt * Math.min(170, innerWidth * 0.16)}px)` +
         ` rotateY(${lerp(0, 42, tilt)}deg) scale(${lerp(0.97, 1, rise) * push})`;
       clips.forEach((c, i) => {
         const p = easeOut(seg(time, 120 + i * 70, 520 + i * 70));
@@ -157,7 +254,7 @@ export function GalaxyIntro({ onDone }: { ready?: boolean; onDone: () => void })
       if (time >= CLICK && !clicked) {
         clicked = true; playBtn.textContent = "❚❚"; statusEl.textContent = "Let's edit!";
         const rip = document.createElement("i"); rip.className = styles.ripple; playBtn.appendChild(rip);
-        clickSound();
+        void scheduleAudio(); // toca no instante do clique visual (ou no 1º gesto)
       }
       const run = Math.pow(seg(time, RUN0, BOOM), 2.1);
       const hx = lerp(1.5, 76, run);
@@ -174,7 +271,7 @@ export function GalaxyIntro({ onDone }: { ready?: boolean; onDone: () => void })
       const near = seg(time, BOOM - 520, BOOM);
       vanish.style.opacity = String(time >= BOOM ? 0 : near);
       vanish.style.transform = `translate(-50%,-50%) scale(${0.4 + near * 1.5})`;
-      if (time >= BOOM && !boomed) { boomed = true; boomSound(); }
+      if (time >= BOOM && !boomed) { boomed = true; void scheduleAudio(); }
       drawFx(time);
       const fl = seg(time, BOOM, BOOM + 680), flOut = seg(time, REVEAL + 160, TOTAL);
       flash.style.opacity = String(expoOut(fl) * 0.88 * (1 - flOut));
@@ -186,6 +283,9 @@ export function GalaxyIntro({ onDone }: { ready?: boolean; onDone: () => void })
       if (doneRef.current) return;
       doneRef.current = true;
       cancelAnimationFrame(raf);
+      // pulou antes da explosão: cancela sons agendados; fim natural deixa o whoosh fechar
+      if (audio && elapsed() < BOOM) void audio.ctx.close().catch(() => {});
+      else if (audio) setTimeout(() => void audio.ctx.close().catch(() => {}), 1400);
       setGone(true);
       setTimeout(() => onDoneRef.current(), 440);
     };
@@ -212,6 +312,9 @@ export function GalaxyIntro({ onDone }: { ready?: boolean; onDone: () => void })
     return () => {
       cancelAnimationFrame(raf); clearTimeout(reducedTimer);
       removeEventListener("keydown", onKey); removeEventListener("resize", drawStars);
+      removeEventListener("pointerdown", unlock, true);
+      removeEventListener("touchstart", unlock, true);
+      removeEventListener("keydown", unlock, true);
     };
   }, []);
 

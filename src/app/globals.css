@@ -858,3 +858,62 @@ button svg,a svg{flex-shrink:0}
 @media (pointer: coarse) {
   button { min-height: 32px; }
 }
+
+/* ============================================================
+   Proporções responsivas (2026-12-17): qualquer dispositivo,
+   qualquer proporção. dvh acompanha a barra do navegador móvel;
+   safe-area respeita notch/gestos; nada estoura na horizontal.
+   ============================================================ */
+:root {
+  --gc-safe-top: env(safe-area-inset-top, 0px);
+  --gc-safe-right: env(safe-area-inset-right, 0px);
+  --gc-safe-bottom: env(safe-area-inset-bottom, 0px);
+  --gc-safe-left: env(safe-area-inset-left, 0px);
+  --gc-page-pad: clamp(0.75rem, 3.5vw, 2rem);
+}
+html, body { max-width: 100%; overflow-x: clip; }
+body { min-height: 100dvh; }
+img, video, canvas, svg { max-width: 100%; }
+.gc-h-dvh { height: 100vh; height: 100dvh; }
+.gc-min-h-dvh { min-height: 100vh; min-height: 100dvh; }
+.gc-safe-x { padding-left: max(var(--gc-page-pad), var(--gc-safe-left)); padding-right: max(var(--gc-page-pad), var(--gc-safe-right)); }
+.gc-safe-bottom { padding-bottom: max(0.75rem, var(--gc-safe-bottom)); }
+
+/* Diálogos/menus/popovers nunca maiores que a tela (incl. landscape baixo) */
+[data-slot="dialog-content"], [data-slot="alert-dialog-content"] {
+  width: min(100%, calc(100dvw - 1rem));
+  max-height: calc(100dvh - 1rem);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+[data-slot="popover-content"], [data-slot="dropdown-menu-content"],
+[data-slot="dropdown-menu-sub-content"], [data-slot="select-content"] {
+  max-width: calc(100dvw - 1rem);
+  max-height: calc(100dvh - 1rem);
+}
+[data-sonner-toaster] { max-width: calc(100dvw - 1rem); }
+
+/* Barras de ferramentas: rolam na horizontal em vez de esmagar/estourar */
+.gc-toolbar-scroll {
+  overflow-x: auto; overflow-y: hidden; scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+}
+.gc-toolbar-scroll::-webkit-scrollbar { display: none; }
+.gc-toolbar-scroll > * { flex-shrink: 0; }
+
+/* Telas muito estreitas: tipografia e respiros encolhem, alvo de toque fica */
+@media (max-width: 380px) {
+  :root { --gc-page-pad: 0.75rem; }
+}
+@media (max-height: 500px) and (orientation: landscape) {
+  [data-slot="dialog-content"], [data-slot="alert-dialog-content"] { padding: 0.75rem; }
+}
+@media (min-width: 1920px) {
+  :root { --gc-page-pad: 2.5rem; }
+}
+@media (max-height: 500px) {
+  .gc-onboard { padding-top: 0.75rem; padding-bottom: 0.75rem; }
+  .gc-onboard .gc-brand { width: 40px !important; height: 40px !important; }
+  .gc-onboard .gc-brand svg { width: 40px; height: 40px; }
+  .gc-onboard h1 { font-size: 1rem; }
+}

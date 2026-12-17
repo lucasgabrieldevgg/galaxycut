@@ -119,7 +119,7 @@ export function HomeScreen({ onOpen, onNew }: { onOpen: (id: string) => void; on
   }
 
   return (
-    <div className="relative min-h-screen overflow-y-auto bg-[#080b11] text-zinc-200 timeline-scroll">
+    <div className="relative gc-min-h-dvh overflow-y-auto bg-[#080b11] text-zinc-200 timeline-scroll">
       {/* fundo galáxia */}
       <div
         className="gc-galaxy-drift pointer-events-none fixed inset-0"
@@ -135,15 +135,15 @@ export function HomeScreen({ onOpen, onNew }: { onOpen: (id: string) => void; on
 
       {/* topo */}
       <header className="gc-drop sticky top-0 z-20 border-b border-[#141a24] bg-[#080b11]/85 backdrop-blur">
-        <div className="mx-auto flex h-14 max-w-5xl items-center gap-3 px-4">
+        <div className="gc-safe-x mx-auto flex h-14 w-full max-w-7xl items-center gap-2 sm:gap-3">
           <BrandLogo size={34} />
-          <div>
-            <p className="text-[15px] font-bold leading-tight tracking-tight text-zinc-100">
+          <div className="min-w-0">
+            <p className="truncate text-[15px] font-bold leading-tight tracking-tight text-zinc-100">
               Galaxy<span className="text-[var(--gc-accent)]">Cut</span>
             </p>
-            <p className="text-[10px] leading-tight text-zinc-500">{t("home.subtitle")}</p>
+            <p className="hidden truncate text-[10px] leading-tight text-zinc-500 min-[420px]:block">{t("home.subtitle")}</p>
           </div>
-          <span className="ml-1 rounded border border-[var(--gc-accent-40)] px-1.5 py-px font-mono text-[9px] font-semibold text-[var(--gc-accent)]">v{APP_VERSION}</span>
+          <span className="ml-1 hidden rounded min-[480px]:inline-block border border-[var(--gc-accent-40)] px-1.5 py-px font-mono text-[9px] font-semibold text-[var(--gc-accent)]">v{APP_VERSION}</span>
           <div className="ml-auto flex items-center gap-1.5">
             <LanguageButton />
             <a
@@ -170,10 +170,10 @@ export function HomeScreen({ onOpen, onNew }: { onOpen: (id: string) => void; on
         </div>
       </header>
 
-      <main className="relative mx-auto max-w-5xl px-4 pb-20">
+      <main className="gc-safe-x relative mx-auto w-full max-w-7xl pb-20">
         {/* hero */}
-        <section className="flex flex-col items-center gap-3 pb-10 pt-14 text-center">
-          <h1 className="gc-rise text-2xl font-bold tracking-tight text-zinc-100 sm:text-3xl">{t("home.yourEdits")}</h1>
+        <section className="flex flex-col items-center gap-3 pb-8 pt-8 text-center sm:pb-10 sm:pt-14 lg:pt-20">
+          <h1 className="gc-rise text-[clamp(1.35rem,6vw,2.25rem)] font-bold tracking-tight text-zinc-100">{t("home.yourEdits")}</h1>
           <p className="gc-rise max-w-md text-[13px] leading-relaxed text-zinc-500" style={{ "--gc-delay": "70ms" } as CSSProperties}>{t("home.saveNote")}</p>
           {/* a régua da timeline com o playhead varrendo — a marca do editor */}
           <div className="gc-ruler gc-rise mt-1" style={{ "--gc-delay": "130ms" } as CSSProperties} aria-hidden>
@@ -183,7 +183,7 @@ export function HomeScreen({ onOpen, onNew }: { onOpen: (id: string) => void; on
           <Button
             onClick={onNew}
             style={{ "--gc-delay": "190ms" } as CSSProperties}
-            className="gc-cta gc-cta-plus gc-rise mt-2 h-11 gap-2 rounded-xl bg-[var(--gc-accent)] px-6 text-[15px] font-bold text-black shadow-[0_0_24px_var(--gc-accent-glow)] transition hover:scale-[1.02] hover:bg-[var(--gc-accent-hover)]"
+            className="gc-cta gc-cta-plus gc-rise mt-2 h-11 max-w-full gap-2 rounded-xl bg-[var(--gc-accent)] px-5 sm:px-6 text-[15px] font-bold text-black shadow-[0_0_24px_var(--gc-accent-glow)] transition hover:scale-[1.02] hover:bg-[var(--gc-accent-hover)]"
           >
             <Plus className="h-5 w-5" strokeWidth={2.5} /> {t("home.newEdit")}
           </Button>
@@ -218,7 +218,7 @@ export function HomeScreen({ onOpen, onNew }: { onOpen: (id: string) => void; on
             <p className="max-w-xs text-[11px] leading-relaxed text-zinc-600">{t("home.noEditsHint")}</p>
           </section>
         ) : (
-          <section className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          <section className="grid grid-cols-1 gap-3 min-[560px]:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4">
             {sorted.map((c, i) => (
               <div
                 key={c.id}
@@ -310,7 +310,7 @@ export function HomeScreen({ onOpen, onNew }: { onOpen: (id: string) => void; on
                   >
                     <button
                       onClick={(e) => e.stopPropagation()}
-                      className="rounded-md p-1.5 text-zinc-600 opacity-0 transition hover:bg-[#1c2430] hover:text-zinc-300 focus:opacity-100 group-hover:opacity-100"
+                      className="rounded-md p-1.5 text-zinc-600 transition hover:bg-[#1c2430] hover:text-zinc-300 focus:opacity-100 lg:opacity-0 lg:group-hover:opacity-100"
                       aria-label={t("home.options")}
                       title={t("home.options")}
                     >

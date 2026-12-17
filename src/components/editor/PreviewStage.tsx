@@ -543,7 +543,7 @@ export function PreviewStage({ canvasRef }: { canvasRef: React.RefObject<HTMLCan
 
   return (
     <div className="flex h-full min-h-0 flex-col bg-[#05070a]">
-      <div ref={containerRef} className="relative flex min-h-0 flex-1 items-center justify-center p-3">
+      <div ref={containerRef} className="relative flex min-h-0 flex-1 items-center justify-center overflow-hidden p-1.5 sm:p-3">
         {/* quadro do vídeo: EXATAMENTE no formato do projeto, com moldura que
             demarca o limite da tela (na cor que o dono escolheu pro app) */}
         <div
@@ -636,7 +636,7 @@ export function PreviewStage({ canvasRef }: { canvasRef: React.RefObject<HTMLCan
           )}
         </div>
       </div>
-      <div className="flex h-11 shrink-0 items-center justify-between gap-2 border-t border-[#1c2430] bg-[#0c1017] px-3 overflow-hidden select-none">
+      <div className="gc-toolbar-scroll flex h-11 shrink-0 items-center justify-between gap-2 border-t border-[#1c2430] bg-[#0c1017] px-2 select-none sm:px-3">
         <div className="flex items-center gap-1.5 shrink-0 min-w-0">
           <Button variant="ghost" size="icon" className="h-7 w-7 text-zinc-400 hover:text-white" onClick={() => engine.seek(0)} aria-label={t("pv.start")} title={t("pv.start")}>
             <SkipBack className="h-3.5 w-3.5" />
@@ -727,7 +727,7 @@ export function PreviewStage({ canvasRef }: { canvasRef: React.RefObject<HTMLCan
 
         <div className="flex items-center gap-2 shrink-0">
           {/* medidor de áudio horizontal estilo OBS */}
-          <DbMeter className="w-28 sm:w-36 md:w-44 shrink-0" label={t("pv.sound")} />
+          <DbMeter className="hidden w-28 shrink-0 min-[560px]:block sm:w-36 md:w-44" label={t("pv.sound")} />
           <span className="hidden rounded border border-[#2a3546] px-1.5 py-0.5 font-mono text-[9px] text-zinc-500 2xl:inline">{aspect}</span>
           <span className="hidden rounded border border-[#2a3546] px-1.5 py-0.5 font-mono text-[9px] text-zinc-500 2xl:inline">{project.fps}fps</span>
           {duration > 0 && (

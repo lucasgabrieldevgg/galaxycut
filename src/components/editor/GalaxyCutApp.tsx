@@ -25,7 +25,7 @@ import { SharedEditScreen } from "./SharedEditScreen";
 const EditorShell = dynamic(() => import("./EditorShell").then((m) => m.EditorShell), {
   ssr: false,
   loading: () => (
-    <div className="flex h-screen w-full items-center justify-center bg-[#080b11]">
+    <div className="flex gc-h-dvh w-full items-center justify-center bg-[#080b11]">
       <div className="flex flex-col items-center gap-3">
         <div className="h-10 w-10 animate-spin rounded-full border-2 border-[var(--gc-accent)] border-t-transparent" />
         <p className="text-sm text-zinc-500">{tr("ed.opening")}</p>
@@ -265,7 +265,7 @@ export function GalaxyCutApp() {
 
   if (share === "loading") {
     return (
-      <div className="flex h-screen w-full items-center justify-center bg-[#080b11]">
+      <div className="flex gc-h-dvh w-full items-center justify-center bg-[#080b11]">
         <div className="flex flex-col items-center gap-3">
           <Loader2 className="h-8 w-8 animate-spin text-[var(--gc-accent)]" />
           <p className="text-sm text-zinc-500">{tr("app.openingShare")}</p>

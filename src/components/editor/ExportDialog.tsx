@@ -240,7 +240,7 @@ export function ExportDialog({ open, onOpenChange }: { open: boolean; onOpenChan
 
   return (
     <Dialog open={open} onOpenChange={(v) => !busy && onOpenChange(v)}>
-      <DialogContent className="max-h-[92vh] max-w-lg overflow-y-auto border-[#232d3d] bg-[#121722] p-4 text-zinc-200 sm:p-5">
+      <DialogContent className="max-h-[92dvh] max-w-lg overflow-y-auto border-[#232d3d] bg-[#121722] p-4 text-zinc-200 sm:p-5">
         <DialogHeader className="pb-1">
           <DialogTitle className="flex items-center gap-2 text-base">
             <MonitorPlay className="h-4 w-4 text-[var(--gc-accent)]" /> {t("ex.title")}
