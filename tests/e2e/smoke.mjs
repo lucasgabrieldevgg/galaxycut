@@ -77,6 +77,10 @@ const ALL_VIEWPORTS = [
   { name: "390x844", width: 390, height: 844, mobile: true },
   { name: "844x390", width: 844, height: 390, mobile: true },
   { name: "768x1024", width: 768, height: 1024, mobile: true },
+  { name: "600x960", width: 600, height: 960, mobile: true },
+  { name: "540x960", width: 540, height: 960, mobile: true },
+  { name: "480x800", width: 480, height: 800, mobile: true },
+  { name: "1024x768", width: 1024, height: 768, mobile: true },
   { name: "1366x768", width: 1366, height: 768, mobile: false },
   { name: "320x568", width: 320, height: 568, mobile: true },
   { name: "390x844-reduced", width: 390, height: 844, mobile: true, reducedMotion: true },
@@ -973,6 +977,29 @@ async function runViewport(vp, base, pw, driverKind) {
     check("editor: Export visível", true, `"${exp.text}" count=${exp.count} rect=${JSON.stringify(exp.rect)}`);
     check("editor: Export dentro do viewport (não cortado)", exp.inViewport);
     check("editor: Export único (sem duplicado embaixo)", exp.count === 1, `count=${exp.count} all=${JSON.stringify(exp.all)}`);
+    // Barras nunca cortam botão em silêncio (regressão tablet ~600px CSS):
+    // topbar = todo botão visível inteiro no viewport; toolbar rolável =
+    // se há conteúdo fora, a seta de rolagem tem que estar visível.
+    const bars = await driver.evaluate(`(() => {
+      const vis = (el) => { const r = el.getBoundingClientRect(); const cs = getComputedStyle(el);
+        return r.width > 0 && r.height > 0 && cs.display !== "none" && cs.visibility !== "hidden"; };
+      const top = document.querySelector(".gc-topbar");
+      const cutTop = top ? [...top.querySelectorAll("button, input, label")].filter(vis)
+        .map((el) => ({ name: el.getAttribute("aria-label") || el.textContent.trim().slice(0, 24),
+          left: Math.round(el.getBoundingClientRect().left), right: Math.round(el.getBoundingClientRect().right) }))
+        .filter((b) => b.left < -1 || b.right > innerWidth + 1) : [{ name: "sem topbar" }];
+      const scrollers = [...document.querySelectorAll(".gc-toolbar-scroll")].map((el) => {
+        const wrap = el.parentElement;
+        const arrows = wrap ? [...wrap.querySelectorAll("button")].filter((b) =>
+          /ver mais|ver itens|see more|see previous|ver elementos/i.test(b.getAttribute("aria-label") || "") && vis(b)).length : 0;
+        return { scrollW: el.scrollWidth, clientW: el.clientWidth, arrows,
+          scrollable: el.scrollWidth > el.clientWidth + 4 };
+      });
+      return { innerW: innerWidth, cutTop, scrollers };
+    })()`);
+    check("editor: topbar sem botão cortado", bars.cutTop.length === 0, JSON.stringify(bars));
+    check("editor: toolbar rolável sempre com seta visível",
+      bars.scrollers.every((s) => !s.scrollable || s.arrows > 0), JSON.stringify(bars.scrollers));
     await auditScreen("editor");
     await motionScreen("editor", true);
 

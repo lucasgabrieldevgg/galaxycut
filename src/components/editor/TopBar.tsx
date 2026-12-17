@@ -79,8 +79,8 @@ export function TopBar({
   }, []);
 
   return (
-    <header className="gc-topbar gc-drop flex h-12 shrink-0 items-center gap-1.5 overflow-hidden border-b border-[#1c2430] bg-[#07070a] px-[max(0.5rem,env(safe-area-inset-left))] pr-[max(0.5rem,env(safe-area-inset-right))] sm:gap-2 sm:px-3">
-      <div className="flex items-center gap-2">
+    <header className="gc-topbar gc-drop flex h-12 w-full min-w-0 max-w-full shrink-0 items-center gap-1 overflow-hidden sm:gap-1.5 border-b border-[#1c2430] bg-[#07070a] px-[max(0.5rem,env(safe-area-inset-left))] pr-[max(0.5rem,env(safe-area-inset-right))] sm:gap-2 sm:px-3">
+      <div className="flex shrink-0 items-center gap-1 sm:gap-2">
         <BrandLogo size={28} />
         <Button
           variant="ghost"
@@ -90,15 +90,15 @@ export function TopBar({
           title={t("tb.homeHint")}
           aria-label={t("tb.home")}
         >
-          <House className="h-3.5 w-3.5" /> <span className="hidden min-[480px]:inline">{t("tb.home")}</span>
+          <House className="h-3.5 w-3.5" /> <span className="hidden min-[900px]:inline">{t("tb.home")}</span>
         </Button>
       </div>
 
-      <div className="mx-2 hidden h-5 w-px bg-[#1c2430] sm:block" />
+      <div className="mx-1 hidden h-5 w-px shrink-0 bg-[#1c2430] min-[900px]:block" />
       <Input
         value={project.name}
         onChange={(e) => useProject.setState({ project: { ...project, name: e.target.value } })}
-        className="h-7 w-16 min-w-6 flex-1 min-[380px]:w-24 border-transparent min-[480px]:w-40 sm:flex-none bg-transparent px-2 text-sm text-zinc-300 hover:border-[#2a3546] focus-visible:border-[#2a3546] focus-visible:ring-0 sm:w-56 font-medium"
+        className="h-7 w-auto min-w-0 max-w-56 flex-1 basis-0 border-transparent bg-transparent px-1.5 text-sm text-zinc-300 hover:border-[#2a3546] focus-visible:border-[#2a3546] focus-visible:ring-0 min-[900px]:px-2 font-medium"
         aria-label={t("tb.projectName")}
         title={t("tb.projectName")}
       />
@@ -123,7 +123,7 @@ export function TopBar({
               : t("ed.saveStateIdle")}
       </button>
 
-      <div className="hidden items-center gap-1 min-[480px]:flex">
+      <div className="hidden shrink-0 items-center gap-0.5 min-[560px]:flex min-[900px]:gap-1">
         <TooltipProvider>
           <Tooltip>
             <TooltipTrigger asChild>
@@ -163,9 +163,9 @@ export function TopBar({
 
       <Popover open={open} onOpenChange={setOpen}>
         <PopoverTrigger asChild>
-          <Button variant="outline" size="sm" aria-label={t("tb.aspectRatio")} title={t("tb.aspectRatio")} className="h-7 gap-1.5 border-[#232d3d] bg-[#0c1017] px-1.5 text-xs text-zinc-300 hover:bg-[#141a24] min-[420px]:px-2.5">
+          <Button variant="outline" size="sm" aria-label={t("tb.aspectRatio")} title={t("tb.aspectRatio")} className="h-7 shrink-0 gap-1 border-[#232d3d] bg-[#0c1017] px-1.5 text-xs text-zinc-300 hover:bg-[#141a24] min-[900px]:gap-1.5 min-[900px]:px-2.5">
             <Settings2 className="h-3 w-3 text-zinc-400" />
-            <span className="hidden min-[380px]:inline">{aspectKeyOf(project.width, project.height) ?? `${project.width}×${project.height}`}<span className="hidden min-[560px]:inline"> · {project.fps}fps</span></span>
+            <span className="hidden min-[380px]:inline">{aspectKeyOf(project.width, project.height) ?? `${project.width}×${project.height}`}<span className="hidden min-[900px]:inline"> · {project.fps}fps</span></span>
           </Button>
         </PopoverTrigger>
         <PopoverContent className="w-[min(16rem,calc(100dvw-1rem))] border-[#232d3d] bg-[#0c1017] p-2 text-zinc-200">
@@ -212,7 +212,7 @@ export function TopBar({
         </PopoverContent>
       </Popover>
 
-      <div className="ml-auto flex items-center gap-1.5">
+      <div className="ml-auto flex shrink-0 items-center gap-1 min-[900px]:gap-1.5">
         <Button
           variant="outline"
           size="icon"
@@ -238,7 +238,7 @@ export function TopBar({
         <Button
           variant="outline"
           size="icon"
-          className="hidden h-7 w-7 shrink-0 border-[#232d3d] bg-[#0c1017] text-zinc-300 hover:bg-[#141a24] min-[380px]:inline-flex"
+          className="hidden h-7 w-7 shrink-0 border-[#232d3d] bg-[#0c1017] text-zinc-300 hover:bg-[#141a24] min-[900px]:inline-flex"
           onClick={() => window.dispatchEvent(new CustomEvent(TUTORIAL_OPEN_EVENT))}
           title={tutorialLabel}
           aria-label={tutorialLabel}
@@ -249,7 +249,7 @@ export function TopBar({
         <Button
           variant="outline"
           size="sm"
-          className="h-7 gap-1.5 border-[#232d3d] bg-[#0c1017] px-2.5 text-xs text-zinc-300 hover:bg-[#141a24]"
+          className="h-7 shrink-0 gap-1.5 border-[#232d3d] bg-[#0c1017] px-2 text-xs text-zinc-300 hover:bg-[#141a24] min-[900px]:px-2.5"
           onClick={() => setSettingsOpen(true)}
           title={t("tb.settings")}
           aria-label={t("tb.settings")}

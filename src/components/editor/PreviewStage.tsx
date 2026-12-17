@@ -741,9 +741,9 @@ export function PreviewStage({ canvasRef }: { canvasRef: React.RefObject<HTMLCan
           )}
         </div>
 
-        <div className="flex items-center gap-2 shrink-0">
+        <div className="flex min-w-0 flex-1 items-center justify-end gap-2">
           {/* medidor de áudio horizontal estilo OBS */}
-          <DbMeter className="hidden w-28 shrink-0 min-[560px]:block sm:w-36 md:w-44" label={t("pv.sound")} />
+          <DbMeter className="hidden w-full min-w-0 max-w-44 min-[640px]:block" label={t("pv.sound")} />
           <span className="hidden rounded border border-[#2a3546] px-1.5 py-0.5 font-mono text-[9px] text-zinc-500 2xl:inline">{aspect}</span>
           <span className="hidden rounded border border-[#2a3546] px-1.5 py-0.5 font-mono text-[9px] text-zinc-500 2xl:inline">{project.fps}fps</span>
           {duration > 0 && (

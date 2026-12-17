@@ -112,7 +112,7 @@ export function DbMeter({
   }, [mode, analyser, getLevel]);
 
   return (
-    <div ref={hostRef} className={`select-none ${className}`} aria-label={label ?? t("a11y.audioMeter")} role="meter" aria-valuemin={-60} aria-valuemax={0} aria-valuenow={-60}>
+    <div ref={hostRef} className={`min-w-0 select-none overflow-hidden ${className}`} aria-label={label ?? t("a11y.audioMeter")} role="meter" aria-valuemin={-60} aria-valuemax={0} aria-valuenow={-60}>
       <div className="flex items-center gap-1.5">
         {/* barra */}
         <div className="relative h-3.5 min-w-0 flex-1 overflow-hidden rounded-[3px] border border-[#232d3d] bg-[#0a0d14]">
@@ -147,7 +147,7 @@ export function DbMeter({
         </span>
       </div>
       {/* escala em dB */}
-      <div className="relative mt-[3px] h-[9px]">
+      <div className="relative mx-2 mt-[3px] h-[9px]">
         {SCALE.map((s) => (
           <span
             key={s.db}

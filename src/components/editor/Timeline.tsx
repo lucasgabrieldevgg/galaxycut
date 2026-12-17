@@ -896,12 +896,12 @@ export function Timeline() {
             </Button>
           )}
 
-          <div className="ml-auto flex items-center gap-1.5">
+          <div className="ml-auto flex shrink-0 items-center gap-1 min-[1100px]:gap-1.5">
             <div className="mx-0.5 h-4 w-px bg-[#1c2430]" />
             <Button variant="ghost" size="icon" className="h-7 w-7 text-zinc-400" onClick={() => setZoom((z) => Math.max(8, z / 1.4))} aria-label={t("tl.zoomOut")}>
               <ZoomOut className="h-3.5 w-3.5" />
             </Button>
-            <Slider value={[zoom]} min={8} max={240} step={1} onValueChange={(v) => setZoom(v[0])} className="w-14 min-[1400px]:w-24" aria-label={t("tl.zoomIn")} />
+            <Slider value={[zoom]} min={8} max={240} step={1} onValueChange={(v) => setZoom(v[0])} className="hidden w-14 min-[1100px]:flex min-[1400px]:w-24" aria-label={t("tl.zoomIn")} />
             <Button variant="ghost" size="icon" className="h-7 w-7 text-zinc-400" onClick={() => setZoom((z) => Math.min(240, z * 1.4))} aria-label={t("tl.zoomIn")}>
               <ZoomIn className="h-3.5 w-3.5" />
             </Button>

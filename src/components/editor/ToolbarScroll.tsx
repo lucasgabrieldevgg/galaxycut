@@ -45,8 +45,8 @@ export function ToolbarScroll({ className = "", children }: { className?: string
   const arrowCls =
     "absolute inset-y-0 z-20 flex w-9 items-center justify-center text-zinc-100 transition-opacity";
   return (
-    <div className="relative shrink-0">
-      <div ref={ref} onScroll={update} className={`gc-toolbar-scroll ${className}`}>
+    <div className="relative w-full min-w-0 max-w-full shrink-0 overflow-hidden">
+      <div ref={ref} onScroll={update} className={`gc-toolbar-scroll w-full min-w-0 max-w-full ${className}`}>
         {children}
       </div>
       {canL && (
