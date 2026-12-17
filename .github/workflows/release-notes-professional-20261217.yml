@@ -1,0 +1,49 @@
+name: release-notes-professional-20261217
+on:
+  push:
+    branches: [main]
+    paths: [".github/workflows/release-notes-professional-20261217.yml"]
+permissions:
+  contents: write
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Update release notes (asset-guarded)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 - <<'PYEOF'
+          import json, os, re, urllib.request
+          repo=os.environ["GITHUB_REPOSITORY"]; tok=os.environ["GH_TOKEN"]
+          items=json.load(open(".github/release-notes-payload-20261217.json"))
+          def req(method,path,data=None):
+              r=urllib.request.Request("https://api.github.com"+path,method=method,
+                  data=json.dumps(data).encode() if data is not None else None,
+                  headers={"Authorization":"Bearer "+tok,"Accept":"application/vnd.github+json","Content-Type":"application/json"})
+              with urllib.request.urlopen(r) as resp: return json.load(resp)
+          failed=[]
+          for it in items:
+              rel=req("GET",f"/repos/{repo}/releases/tags/{it['tag']}")
+              assets={a["name"] for a in rel.get("assets",[])}
+              missing=[a for a in it.get("expected_assets",[]) if a not in assets]
+              if missing:
+                  print("SKIP",it["tag"],"missing assets",missing,"have",sorted(assets)); failed.append(it["tag"]); continue
+              payload={}
+              if it["mode"]=="full": payload={"name":it["name"],"body":it["body"]}
+              elif it["mode"]=="title": payload={"name":it["name"]}
+              elif it["mode"]=="fim-adjust":
+                  body=rel.get("body") or ""
+                  body=body.replace("github.com/lucasgabrieldevgg/","github.com/lucsdevgg/")
+                  if it["tag"]=="v7.0.0": body=body.replace("~5 MB","6,0 MB").replace("~5MB","6,0 MB")
+                  if it.get("prev") and "Full changelog" not in body:
+                      body=body.rstrip()+f"\n\n**Full changelog:** https://github.com/lucsdevgg/fim/compare/{it['prev']}...{it['tag']}\n"
+                  payload={"body":body}
+              out=req("PATCH",f"/repos/{repo}/releases/{rel['id']}",payload)
+              ok=(not payload.get("name") or out.get("name")==payload["name"]) and (not payload.get("body") or (out.get("body") or "").replace("\r\n","\n")==payload["body"].replace("\r\n","\n"))
+              print("UPDATED" if ok else "VERIFY-MISMATCH",it["tag"],out.get("html_url"))
+              if not ok: failed.append(it["tag"])
+          if failed: raise SystemExit("FAILED: "+",".join(failed))
+          print("ALL OK",len(items))
+          PYEOF
