@@ -749,19 +749,20 @@ function inOrientation(item: StockItem, mode: "any" | "landscape" | "portrait"):
 // só dele. Met e Art Institute of Chicago são 100% sem chave, CC0, CORS aberto.
 
 /** The Met Museum (Nova York) — Open Access CC0, sem chave de API.
+ *  v9.5: o /v1/search foi APOSENTADO (410 Gone desde 01/10/2026) — a busca
+ *  agora é /v1.1/search com offset/limit no servidor. Objetos seguem /v1.
  *  Search devolve objectIDs; cada objeto tem a imagem. Buscamos 14 por página
  *  (o endpoint de objeto é por ID — em paralelo com limite). */
 async function metImages(q: string, page: number): Promise<StockItem[]> {
+  const perPage = 14;
+  const offset = (page - 1) * perPage;
   const r = await fetchT(
-    `https://collectionapi.metmuseum.org/public/collection/v1/search?q=${encodeURIComponent(q)}&hasImages=true`,
+    `https://collectionapi.metmuseum.org/public/collection/v1.1/search?q=${encodeURIComponent(q)}&hasImages=true&offset=${offset}&limit=${perPage}`,
     { timeoutMs: 10000 },
   );
   if (!r.ok) throw new Error(`HTTP ${r.status}`);
   const data = await r.json();
-  const ids: number[] = data?.objectIDs ?? [];
-  if (!ids.length) return [];
-  const perPage = 14;
-  const slice = ids.slice((page - 1) * perPage, (page - 1) * perPage + perPage);
+  const slice: number[] = data?.objectIDs ?? [];
   if (!slice.length) return [];
   const objs = await Promise.all(
     slice.map((id) =>
@@ -808,6 +809,114 @@ async function aicImages(q: string, page: number): Promise<StockItem[]> {
       height: x.height,
       creator: x.artist_title || undefined,
     }));
+}
+
+/** NASA Image and Video Library (images.nasa.gov) — domínio público,
+ *  SEM chave de API, CORS aberto. Foto e vídeo de espaço/ciência — tema
+ *  perfeito pro GalaxyCut. A busca devolve itens com links de imagem
+ *  (preview/small/medium) e o href do collection.json com os arquivos. */
+interface NasaLink { href?: string; rel?: string; render?: string; width?: number; height?: number }
+interface NasaItem {
+  href?: string;
+  data?: { nasa_id?: string; title?: string; center?: string; secondary_creator?: string; media_type?: string }[];
+  links?: NasaLink[];
+}
+
+async function nasaSearch(q: string, page: number, mediaType: "image" | "video", pageSize: number): Promise<NasaItem[]> {
+  const url =
+    `https://images-api.nasa.gov/search?q=${encodeURIComponent(q)}` +
+    `&media_type=${mediaType}&page_size=${pageSize}&page=${page}`;
+  const r = await fetchT(url, { timeoutMs: 10000 });
+  if (!r.ok) throw new Error(`HTTP ${r.status}`);
+  const data = await r.json();
+  return (data?.collection?.items ?? []) as NasaItem[];
+}
+
+function nasaThumb(item: NasaItem): NasaLink | undefined {
+  const links = item.links ?? [];
+  return (
+    links.find((l) => l.rel === "preview" && l.render === "image") ??
+    links.find((l) => l.render === "image" && /~thumb\.|~small\./.test(l.href ?? "")) ??
+    links.find((l) => l.render === "image")
+  );
+}
+
+async function nasaImages(q: string, page: number): Promise<StockItem[]> {
+  const items = await nasaSearch(q, page, "image", 20);
+  const out: StockItem[] = [];
+  for (const item of items) {
+    const d = item.data?.[0];
+    if (!d?.nasa_id) continue;
+    const links = item.links ?? [];
+    // medium (≤1280px) é o arquivo de trabalho; orig pode ter dezenas de MB
+    const medium = links.find((l) => /~medium\.(jpe?g|png)$/i.test(l.href ?? ""));
+    const small = links.find((l) => /~small\.(jpe?g|png)$/i.test(l.href ?? ""));
+    const best = medium ?? small;
+    const thumb = nasaThumb(item);
+    if (!best?.href || !thumb?.href) continue;
+    out.push({
+      id: `nasa-${d.nasa_id}`,
+      title: String(d.title ?? "NASA").slice(0, 80),
+      thumb: thumb.href,
+      url: best.href,
+      provider: "NASA",
+      license: "cc0", // domínio público (material do governo dos EUA)
+      width: best.width,
+      height: best.height,
+      creator: d.secondary_creator || (d.center ? `NASA/${d.center}` : "NASA"),
+    });
+  }
+  return out;
+}
+
+/** Escolhe o mp4 jogável da lista de arquivos da NASA: preview/mobile são
+ *  leves e tocam liso; orig só como último recurso (pode ser gigante).
+ *  Pure function (testada). */
+export function pickNasaVideoFile(urls: string[]): string | null {
+  const mp4 = urls.filter((u) => /\.mp4(\?|$)/i.test(u));
+  if (!mp4.length) return null;
+  return (
+    mp4.find((u) => /~preview\.mp4/i.test(u)) ??
+    mp4.find((u) => /~mobile\.mp4/i.test(u)) ??
+    mp4.find((u) => !/~orig\.mp4/i.test(u)) ??
+    mp4[0]
+  );
+}
+
+async function nasaVideos(q: string, page: number): Promise<StockItem[]> {
+  const items = await nasaSearch(q, page, "video", 12);
+  // o mp4 de verdade mora no collection.json de cada item — resolve em
+  // paralelo (12 fetches leves) pra entregar URL direta jogável, nunca
+  // página HTML pro player (tela preta 0:00, lição do IA v9.4)
+  const resolved = await Promise.all(
+    items.map(async (item): Promise<StockItem | null> => {
+      const d = item.data?.[0];
+      const thumb = nasaThumb(item);
+      if (!d?.nasa_id || !item.href || !thumb?.href) return null;
+      try {
+        const r = await fetchT(item.href, { timeoutMs: 8000 });
+        if (!r.ok) return null;
+        const files = (await r.json()) as unknown;
+        const urls = Array.isArray(files) ? files.filter((x): x is string => typeof x === "string") : [];
+        const url = pickNasaVideoFile(urls);
+        if (!url) return null;
+        return {
+          id: `nasav-${d.nasa_id}`,
+          title: String(d.title ?? "NASA").slice(0, 80),
+          thumb: thumb.href,
+          url: url.replace(/^http:/, "https:"),
+          provider: "NASA",
+          license: "cc0",
+          width: thumb.width,
+          height: thumb.height,
+          creator: d.secondary_creator || (d.center ? `NASA/${d.center}` : "NASA"),
+        };
+      } catch {
+        return null;
+      }
+    }),
+  );
+  return resolved.filter((x): x is StockItem => !!x);
 }
 
 /** Pexels FOTOS — reusa a MESMA chave dos vídeos (Configurações). */
@@ -896,6 +1005,7 @@ export async function searchStock(
     if (en) jobs.push(run("Wikimedia (EN)", () => commonsSearch(en, "bitmap", page)));
     jobs.push(run("The Met", () => metImages(en ?? q, page)));
     jobs.push(run("Art Institute", () => aicImages(en ?? q, page)));
+    jobs.push(run("NASA", () => nasaImages(en ?? q, page)));
     if (params.pexelsKey) jobs.push(run("Pexels Fotos", () => pexelsPhotos(en ?? q, page, params.pexelsKey!)));
     if (params.pixabayKey) jobs.push(run("Pixabay", () => pixabayImages(en ?? q, page, params.pixabayKey!)));
   } else if (type === "video") {
@@ -903,6 +1013,7 @@ export async function searchStock(
     if (en) jobs.push(run("Wikimedia (PT)", () => commonsSearch(q, "video", page)));
     if (params.pexelsKey) jobs.push(run("Pexels", () => pexelsVideos(en ?? q, page, params.pexelsKey!)));
     if (params.pixabayKey) jobs.push(run("Pixabay", () => pixabayVideos(en ?? q, page, params.pixabayKey!)));
+    jobs.push(run("NASA", () => nasaVideos(en ?? q, page)));
     if (dur === "any") jobs.push(run("Internet Archive", () => iaVideos(en ?? q, page))); // IA não tem duração na busca
   } else if (type === "music") {
     jobs.push(run("Openverse", () => openverseAudio(qMusic, page, { category: "music", openverseKey: params.openverseKey })));

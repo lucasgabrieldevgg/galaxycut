@@ -2,7 +2,7 @@
 // O bug histórico: pegávamos o MAIOR arquivo (o original 4K de 3h) — o preview
 // engasgava ("uma cena por minuto"). A regra agora é derivado LEVE primeiro.
 import { describe, expect, it } from "vitest";
-import { pickIaFile, type IaFile } from "./stockClient";
+import { pickIaFile, pickNasaVideoFile, type IaFile } from "./stockClient";
 
 /** item típico: original 4K gigante + derivados h.264 do IA + sample trailer */
 const BIG_ITEM: IaFile[] = [
@@ -71,5 +71,26 @@ describe("pickIaFile (áudio)", () => {
       { name: "b.flac", size: "30000000" },
     ];
     expect(pickIaFile(files, "audio")?.name).toBe("b.flac");
+  });
+});
+
+describe("pickNasaVideoFile", () => {
+  const files = [
+    "https://images-assets.nasa.gov/video/X/X~orig.mp4",
+    "https://images-assets.nasa.gov/video/X/X.srt",
+    "https://images-assets.nasa.gov/video/X/X~mobile.mp4",
+    "https://images-assets.nasa.gov/video/X/X~preview.mp4",
+    "https://images-assets.nasa.gov/video/X/X~thumb.jpg",
+  ];
+  it("prefere o preview leve ao orig gigante", () => {
+    expect(pickNasaVideoFile(files)).toContain("~preview.mp4");
+  });
+  it("sem preview, pega o mobile", () => {
+    expect(pickNasaVideoFile(files.filter((f) => !f.includes("preview")))).toContain("~mobile.mp4");
+  });
+  it("só orig? usa ele; sem mp4 → null", () => {
+    expect(pickNasaVideoFile(["https://x/a~orig.mp4"])).toContain("~orig.mp4");
+    expect(pickNasaVideoFile(["https://x/a.jpg", "https://x/b.srt"])).toBeNull();
+    expect(pickNasaVideoFile([])).toBeNull();
   });
 });
