@@ -129,6 +129,16 @@ describe("Pixabay opt-in (proxy do app)", () => {
     expect(sources.find((x) => x.name === "Pixabay")?.ok).toBe(true);
   });
 
+  it("429 limite justo: note rate_limited com espera e fila pra UI mostrar", async () => {
+    mockFetch({ status: 429, body: { ok: false, error: "rate_limited", retryAfter: 42, queued: true, allowance: 1, activeUsers: 120 } });
+    const { sources } = await searchStock({ q: "galaxy", type: "image", pixabayOptIn: true });
+    const pb = sources.find((x) => x.name === "Pixabay");
+    expect(pb?.ok).toBe(false);
+    expect(pb?.note).toBe("rate_limited");
+    expect(pb?.retryAfter).toBe(42);
+    expect(pb?.queued).toBe(true);
+  });
+
   it("sem chave no servidor: degrada com note pixabay_not_configured, busca segue", async () => {
     mockFetch({ status: 503, body: { ok: false, error: "pixabay_not_configured" } });
     const { sources } = await searchStock({ q: "galaxy", type: "video", pixabayOptIn: true });

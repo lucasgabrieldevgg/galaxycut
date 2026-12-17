@@ -164,6 +164,27 @@ export function StockSearch() {
   // OK ativa (persistido) e já busca incluindo a fonte.
   const pixabayOptIn = useSettings((s) => s.pixabayOptIn);
   const [pixabayAsk, setPixabayAsk] = useState(false);
+  // Limite justo excedido: diálogo com a espera (contagem regressiva) e o
+  // passo a passo pra pegar a chave própria do Pixabay.
+  const [pixabayLimit, setPixabayLimit] = useState<{ seconds: number; queued: boolean } | null>(null);
+  useEffect(() => {
+    if (!pixabayLimit || pixabayLimit.seconds <= 0) return;
+    const id = setInterval(
+      () => setPixabayLimit((v) => (v && v.seconds > 0 ? { ...v, seconds: v.seconds - 1 } : v)),
+      1000,
+    );
+    return () => clearInterval(id);
+  }, [pixabayLimit !== null]);
+
+  /** Aviso do Pixabay pós-busca: sem chave no servidor → toast; limite
+   *  justo excedido → diálogo com espera + como pegar a chave própria. */
+  function handlePixabayNote(st: StockSourceStatus[] | undefined) {
+    const pb = st?.find((x) => x.name === "Pixabay" && !x.ok);
+    if (pb?.note === "pixabay_not_configured") toast.info(t("ss.pixabayUnavailable"));
+    else if (pb?.note === "rate_limited") {
+      setPixabayLimit({ seconds: Math.max(1, pb.retryAfter ?? 60), queued: pb.queued === true });
+    }
+  }
   const [previewItem, setPreviewItem] = useState<StockItem | null>(null);
   const [previewOpen, setPreviewOpen] = useState(false);
 
@@ -216,9 +237,7 @@ export function StockSearch() {
       if (seq !== searchSeqRef.current) return;
       setItems(results);
       setSources(st ?? null);
-      const pb = st?.find((x) => x.name === "Pixabay" && !x.ok);
-      if (pb?.note === "pixabay_not_configured") toast.info(t("ss.pixabayUnavailable"));
-      else if (pb?.note === "rate_limited") toast.info(t("ss.pixabayRate"));
+      handlePixabayNote(st);
       setPage(1);
       setHasMore(results.length >= 20);
       if (tr && tr !== query) setTranslated(tr);
@@ -240,7 +259,7 @@ export function StockSearch() {
     setTranslated(null);
     try {
       const keys = useSettings.getState().keys;
-      const { results, translated: tr } = await searchStock({
+      const { results, translated: tr, sources: st } = await searchStock({
         q: qClean,
         type: searchType as "video" | "image" | "music" | "sfx",
         dur: searchDur,
@@ -254,6 +273,8 @@ export function StockSearch() {
       });
       if (seq !== searchSeqRef.current) return;
       setItems(results);
+      setSources(st ?? null);
+      handlePixabayNote(st);
       setPage(1);
       setHasMore(results.length >= 20);
       if (tr && tr !== qClean) setTranslated(tr);
@@ -292,6 +313,7 @@ export function StockSearch() {
       });
       if (seq !== searchSeqRef.current) return;
       setSources(st ?? null);
+      handlePixabayNote(st);
       setItems((prev) => {
         const base = prev ?? [];
         const seen = new Set(base.map((p) => p.id));
@@ -600,6 +622,40 @@ export function StockSearch() {
               }}
             >
               {t("ss.pixabayOk")}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+      {/* Limite justo excedido: espera com contagem + chave própria passo a passo */}
+      <AlertDialog open={pixabayLimit !== null} onOpenChange={(open) => { if (!open) setPixabayLimit(null); }}>
+        <AlertDialogContent className="border-[#232d3d] bg-[#121722] text-zinc-200">
+          <AlertDialogHeader>
+            <AlertDialogTitle>{t("ss.pixabayLimitTitle")}</AlertDialogTitle>
+            <AlertDialogDescription className="whitespace-pre-line text-zinc-400">
+              {pixabayLimit
+                ? `${t(pixabayLimit.queued ? "ss.pixabayLimitQueued" : "ss.pixabayLimitWait", { seconds: pixabayLimit.seconds })}\n\n${t("ss.pixabayOwnKeySteps")}`
+                : ""}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter className="flex-wrap gap-2">
+            <AlertDialogCancel className="border-[#2a3546] bg-transparent text-zinc-300 hover:bg-[#1a2231] hover:text-white">
+              {t("ss.pixabayClose")}
+            </AlertDialogCancel>
+            <Button
+              variant="outline"
+              className="border-[#2a3546] bg-transparent text-zinc-200 hover:bg-[#1a2231] hover:text-white"
+              onClick={() => {
+                setPixabayLimit(null);
+                window.dispatchEvent(new CustomEvent("galaxycut:opensettings"));
+              }}
+            >
+              {t("ss.pixabayOpenSettings")}
+            </Button>
+            <AlertDialogAction
+              className="bg-emerald-500 font-semibold text-black hover:bg-emerald-400"
+              onClick={() => window.open("https://pixabay.com/api/docs/", "_blank", "noopener,noreferrer")}
+            >
+              {t("ss.pixabayGetKey")}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

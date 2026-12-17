@@ -715,7 +715,14 @@ async function pixabaySearch(type: "image" | "video", q: string, page: number, o
   }
   const r = await fetchT(`/api/pixabay?type=${type}&q=${encodeURIComponent(q)}&page=${page}`);
   const data = await r.json().catch(() => null);
-  if (!r.ok || !data?.ok) throw new Error(data?.error ?? `HTTP ${r.status}`);
+  if (!r.ok || !data?.ok) {
+    // 429 do limite justo traz a espera real + se entrou na fila — a UI
+    // mostra a contagem e ensina a pegar a chave própria
+    throw Object.assign(new Error(data?.error ?? `HTTP ${r.status}`), {
+      retryAfter: typeof data?.retryAfter === "number" ? data.retryAfter : undefined,
+      queued: data?.queued === true,
+    });
+  }
   return type === "video" ? mapPixabayVideos(data.hits ?? []) : mapPixabayImages(data.hits ?? []);
 }
 
@@ -963,6 +970,10 @@ export interface StockSourceStatus {
   n: number;
   /** motivo nomeado da falha (ex.: pixabay_not_configured, rate_limited) */
   note?: string;
+  /** 429: segundos até liberar (limite justo do Pixabay) */
+  retryAfter?: number;
+  /** 429: entrou na fila com prioridade (ainda não tinha usado) */
+  queued?: boolean;
 }
 
 export async function searchStock(
@@ -1004,7 +1015,13 @@ export async function searchStock(
       push(items);
       sources.push({ name, ok: true, n: items.length });
     } catch (err) {
-      sources.push({ name, ok: false, n: 0, note: err instanceof Error ? err.message : undefined });
+      const e = err as { retryAfter?: number; queued?: boolean } | null;
+      sources.push({
+        name, ok: false, n: 0,
+        note: err instanceof Error ? err.message : undefined,
+        retryAfter: typeof e?.retryAfter === "number" ? e.retryAfter : undefined,
+        queued: e?.queued === true ? true : undefined,
+      });
       /* fonte caiu — as outras respondem */
     }
   };
