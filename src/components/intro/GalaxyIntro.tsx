@@ -14,10 +14,13 @@
  * Clique do play: som REAL de mouse ("left mouse click" por Gee-Jay,
  * CC0 — freesound.org/people/Gee-Jay/sounds/172503), embutido em MP3.
  * Som só aqui (Configurações → Sons da abertura, padrão ligado).
- * Autoplay sem gesto é bloqueado pelo navegador: com som ligado, uma
- * entrada mínima ("Clique para entrar") destrava o áudio ANTES de o
- * relógio da intro começar — clique+whoosh sincronizados. Com som
- * desligado (ou reduced-motion), entra direto, sem portão e sem som.
+ * Autoplay é DETECTADO a cada entrada: sonda o AudioContext — se já
+ * nasce "running" (navegador permite, ex.: pessoa já interagiu com o
+ * site antes), a intro entra DIRETO com som, sem clique. Só se estiver
+ * suspenso aparece a entrada mínima ("Clique para entrar"), que
+ * destrava o áudio ANTES de o relógio começar — clique+whoosh
+ * sincronizados. Com som desligado (ou reduced-motion), entra direto,
+ * sem portão e sem som. A preferência de som persiste nas Configurações.
  */
 import { useEffect, useRef, useState } from "react";
 import styles from "./GalaxyIntro.module.css";
@@ -176,12 +179,17 @@ export function GalaxyIntro({ onDone }: { ready?: boolean; onDone: () => void })
     const reducedEarly = matchMedia("(prefers-reduced-motion: reduce)").matches;
     const audio = reducedEarly || !useSettings.getState().introSound ? null : createIntroAudio();
     root.dataset.audioState = audio ? audio.ctx.state : "off";
-    // Portão de entrada: só quando há som pra destravar. O relógio da
-    // intro (introStart) só nasce depois do gesto + resume, então o
-    // clique visual (650 ms) e o whoosh (BOOM) caem sincronizados.
+    root.dataset.autoplay = audio ? "probing" : "off";
+    // Detecção de autoplay a cada entrada (ver probeAutoplay abaixo):
+    // permitido -> entra direto com som; bloqueado -> portão de clique.
+    // O relógio da intro (introStart) só nasce quando o áudio está vivo
+    // (ou sem som), então clique visual (650 ms) e whoosh (BOOM) caem
+    // sincronizados nos dois caminhos.
     let introStart = audio ? Number.POSITIVE_INFINITY : performance.now();
     let started = !audio;
-    if (audio) setWaiting(true);
+    let gateClicked = false;
+    let probeTimer = 0;
+    let onProbeAllow: (() => void) | null = null;
     const elapsed = () => (started ? performance.now() - introStart : 0);
     // Agenda clique+whoosh nos instantes visuais assim que o áudio libera.
     // Sem gesto o contexto nasce suspenso (autoplay): fica pendente e o
@@ -217,9 +225,12 @@ export function GalaxyIntro({ onDone }: { ready?: boolean; onDone: () => void })
       window.setTimeout(tryScheduleAudio, 150);
       tryScheduleAudio();
     };
-    const onAudioState = () => tryScheduleAudio();
+    const onAudioState = () => {
+      // Durante a sonda, "running" = autoplay permitido: entra direto.
+      if (!started) { onProbeAllow?.(); return; }
+      tryScheduleAudio();
+    };
     audio?.ctx.addEventListener("statechange", onAudioState);
-    scheduleAudio();
     const unlock = (e: Event) => {
       if (!started) return; // antes do portão, quem destrava é o botão de entrar
       const target = e.target as HTMLElement | null;
@@ -352,8 +363,51 @@ export function GalaxyIntro({ onDone }: { ready?: boolean; onDone: () => void })
       setGone(true);
       setTimeout(() => onDoneRef.current(), 440);
     };
+    const beginIntro = (source: "auto" | "gate") => {
+      if (started || doneRef.current) return;
+      started = true;
+      introStart = performance.now();
+      root.dataset.entered = "true";
+      root.dataset.autoplay = source === "auto" ? "allowed" : "blocked";
+      root.dataset.audioState = audio ? audio.ctx.state : "off";
+      setWaiting(false); setEntering(false);
+      scheduleAudio();
+    };
+    // Sonda de autoplay: contexto já "running" ou resume() que libera
+    // sem gesto = navegador permite -> intro direta com som, sem clique.
+    // Suspenso após a sonda = bloqueado -> mostra o portão. Se o resume
+    // liberar tarde (aparelho lento), entra sozinho e o portão some.
+    const probeAutoplay = () => {
+      if (!audio || started || doneRef.current) return;
+      if (audio.ctx.state === "running") { beginIntro("auto"); return; }
+      const allow = () => {
+        if (started || gateClicked || doneRef.current) return;
+        if (audio.ctx.state === "running") beginIntro("auto");
+      };
+      onProbeAllow = allow;
+      // Atalho quando o navegador já declara a política (Chrome):
+      // "disallowed" mostra o portão na hora, sem esperar a sonda.
+      try {
+        const nav = navigator as Navigator & { getAutoplayPolicy?: (t: string) => string };
+        if (nav.getAutoplayPolicy?.("audiocontext") === "disallowed") {
+          root.dataset.autoplay = "blocked";
+          root.dataset.audioState = audio.ctx.state;
+          setWaiting(true);
+          return;
+        }
+      } catch { /* sem a API: segue a sonda pelo resume */ }
+      try { void audio.ctx.resume().then(allow).catch(() => {}); } catch { /* noop */ }
+      probeTimer = window.setTimeout(() => {
+        if (started || doneRef.current) return;
+        if (audio.ctx.state === "running") { allow(); return; }
+        root.dataset.autoplay = "blocked";
+        root.dataset.audioState = audio.ctx.state;
+        setWaiting(true);
+      }, 300);
+    };
     const enter = () => {
       if (started || doneRef.current || !audio) return;
+      gateClicked = true;
       setEntering(true);
       // Dentro do gesto: buffer silencioso + resume destravam iOS/Android.
       try {
@@ -361,14 +415,7 @@ export function GalaxyIntro({ onDone }: { ready?: boolean; onDone: () => void })
         silent.buffer = audio.ctx.createBuffer(1, 1, audio.ctx.sampleRate);
         silent.connect(audio.ctx.destination); silent.start(0);
       } catch { /* noop */ }
-      const begin = () => {
-        if (started || doneRef.current) return;
-        started = true;
-        introStart = performance.now();
-        root.dataset.entered = "true";
-        setWaiting(false); setEntering(false);
-        scheduleAudio();
-      };
+      const begin = () => beginIntro("gate");
       // Espera o resume (teto curto) pra o relógio nascer com áudio vivo;
       // se demorar, começa mesmo assim e o statechange agenda ao liberar.
       let began = false;
@@ -377,6 +424,7 @@ export function GalaxyIntro({ onDone }: { ready?: boolean; onDone: () => void })
       window.setTimeout(beginOnce, 400);
     };
     enterRef.current = enter;
+    probeAutoplay();
     const onKey = (e: KeyboardEvent) => {
       if (!started && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); enter(); return; }
       if (["Escape", "Enter", " "].includes(e.key)) finish();
@@ -406,7 +454,7 @@ export function GalaxyIntro({ onDone }: { ready?: boolean; onDone: () => void })
       raf = requestAnimationFrame(frame);
     }
     return () => {
-      cancelAnimationFrame(raf); clearTimeout(reducedTimer);
+      cancelAnimationFrame(raf); clearTimeout(reducedTimer); clearTimeout(probeTimer);
       removeEventListener("keydown", onKey); removeEventListener("resize", drawStars);
       removeEventListener("pointerdown", unlock, true);
       removeEventListener("touchstart", unlock, true);
