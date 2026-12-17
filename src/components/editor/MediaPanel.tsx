@@ -648,7 +648,7 @@ async function scanEntry(entry: ScanEntry, currentPath: string[]): Promise<{ fil
             <div className="grid shrink-0 grid-cols-[1fr_auto_auto] gap-1.5 p-2.5">
               <button
                 onClick={() => fileRef.current?.click()}
-                className="flex w-full flex-col items-center gap-1 rounded-lg border border-dashed border-[#2a3546] bg-[#0e1320] px-3 py-3 text-zinc-500 transition hover:border[var(--gc-accent-60)] hover:text-[var(--gc-accent)]"
+                className="flex w-full flex-col items-center gap-1 rounded-lg border border-dashed border-[#2a3546] bg-[#0e1320] px-3 py-3 text-zinc-500 transition hover:border-[var(--gc-accent-60)] hover:text-[var(--gc-accent)]"
               >
                 {importing > 0 ? <Loader2 className="h-5 w-5 animate-spin" /> : <Upload className="h-5 w-5" />}
                 <span className="text-xs font-medium">{t("mp.importFiles")}</span>
@@ -657,7 +657,7 @@ async function scanEntry(entry: ScanEntry, currentPath: string[]): Promise<{ fil
               <button
                 onClick={() => folderRef.current?.click()}
                 title={t("mp.importFolderHint")}
-                className="flex w-[74px] flex-col items-center justify-center gap-1 rounded-lg border border-dashed border-[#2a3546] bg-[#0e1320] px-1 py-3 text-zinc-500 transition hover:border[var(--gc-accent-60)] hover:text-[var(--gc-accent)]"
+                className="flex w-[74px] flex-col items-center justify-center gap-1 rounded-lg border border-dashed border-[#2a3546] bg-[#0e1320] px-1 py-3 text-zinc-500 transition hover:border-[var(--gc-accent-60)] hover:text-[var(--gc-accent)]"
               >
                 <FolderOpen className="h-5 w-5 shrink-0" />
                 <span className="line-clamp-2 break-words px-0.5 text-[10px] font-medium leading-tight text-center">{t("mp.importFolder")}</span>

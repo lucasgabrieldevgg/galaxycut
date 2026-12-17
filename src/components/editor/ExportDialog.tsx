@@ -342,7 +342,7 @@ export function ExportDialog({ open, onOpenChange }: { open: boolean; onOpenChan
                         disabled={busy}
                         className={`rounded-md border p-1.5 text-center text-[11px] transition ${
                           format === f.id
-                            ? "border-[var(--gc-accent)] bg[var(--gc-accent-10)] text-[var(--gc-accent)] font-semibold"
+                            ? "border-[var(--gc-accent)] bg-[var(--gc-accent-10)] text-[var(--gc-accent)] font-semibold"
                             : "border-[#2a3546] text-zinc-400 hover:border-[#3a4759]"
                         }`}
                       >
@@ -361,7 +361,7 @@ export function ExportDialog({ open, onOpenChange }: { open: boolean; onOpenChan
                       disabled={busy}
                       className={`flex items-center justify-center gap-1 rounded-md border p-1.5 text-[11px] transition ${
                         includeAudio
-                          ? "border-[var(--gc-accent)] bg[var(--gc-accent-10)] text-[var(--gc-accent)] font-semibold"
+                          ? "border-[var(--gc-accent)] bg-[var(--gc-accent-10)] text-[var(--gc-accent)] font-semibold"
                           : "border-[#2a3546] text-zinc-400 hover:border-[#3a4759]"
                       }`}
                     >
@@ -487,7 +487,7 @@ export function ExportDialog({ open, onOpenChange }: { open: boolean; onOpenChan
                         disabled={busy}
                         className={`rounded-md border py-1 text-center text-[11px] transition ${
                           fps === f
-                            ? "border-[var(--gc-accent)] bg[var(--gc-accent-10)] text-[var(--gc-accent)] font-semibold"
+                            ? "border-[var(--gc-accent)] bg-[var(--gc-accent-10)] text-[var(--gc-accent)] font-semibold"
                             : "border-[#2a3546] text-zinc-400 hover:border-[#3a4759]"
                         }`}
                       >
@@ -508,7 +508,7 @@ export function ExportDialog({ open, onOpenChange }: { open: boolean; onOpenChan
                         disabled={busy}
                         className={`rounded-md border py-1 text-center text-[11px] capitalize transition ${
                           quality === q
-                            ? "border-[var(--gc-accent)] bg[var(--gc-accent-10)] text-[var(--gc-accent)] font-semibold"
+                            ? "border-[var(--gc-accent)] bg-[var(--gc-accent-10)] text-[var(--gc-accent)] font-semibold"
                             : "border-[#2a3546] text-zinc-400 hover:border-[#3a4759]"
                         }`}
                       >
@@ -558,7 +558,7 @@ export function ExportDialog({ open, onOpenChange }: { open: boolean; onOpenChan
                     onClick={() => setShortSide(id)}
                     disabled={busy}
                     className={`rounded-md border p-2 text-xs transition ${
-                      shortSide === id ? "border-[var(--gc-accent)] bg[var(--gc-accent-10)] text-[var(--gc-accent)] font-semibold" : "border-[#2a3546] text-zinc-400"
+                      shortSide === id ? "border-[var(--gc-accent)] bg-[var(--gc-accent-10)] text-[var(--gc-accent)] font-semibold" : "border-[#2a3546] text-zinc-400"
                     }`}
                   >
                     {id}p
@@ -604,7 +604,7 @@ export function ExportDialog({ open, onOpenChange }: { open: boolean; onOpenChan
                   disabled={busy}
                   className={`rounded-md border p-2 text-xs transition ${
                     photoFormat === "png"
-                      ? "border-[var(--gc-accent)] bg[var(--gc-accent-10)] text-[var(--gc-accent)] font-semibold"
+                      ? "border-[var(--gc-accent)] bg-[var(--gc-accent-10)] text-[var(--gc-accent)] font-semibold"
                       : "border-[#2a3546] text-zinc-400 hover:border-[#3a4759]"
                   }`}
                 >
@@ -617,7 +617,7 @@ export function ExportDialog({ open, onOpenChange }: { open: boolean; onOpenChan
                   disabled={busy}
                   className={`rounded-md border p-2 text-xs transition ${
                     photoFormat === "jpg"
-                      ? "border-[var(--gc-accent)] bg[var(--gc-accent-10)] text-[var(--gc-accent)] font-semibold"
+                      ? "border-[var(--gc-accent)] bg-[var(--gc-accent-10)] text-[var(--gc-accent)] font-semibold"
                       : "border-[#2a3546] text-zinc-400 hover:border-[#3a4759]"
                   }`}
                 >
@@ -638,7 +638,7 @@ export function ExportDialog({ open, onOpenChange }: { open: boolean; onOpenChan
 
           {/* Barra de Progresso */}
           {busy && (
-            <div className="space-y-2 rounded-lg border border[var(--gc-accent-30)] bg[var(--gc-accent-5)] p-2.5">
+            <div className="space-y-2 rounded-lg border border-[var(--gc-accent-30)] bg-[var(--gc-accent-5)] p-2.5">
               <div className="flex items-center justify-between text-xs">
                 <span className="flex items-center gap-1.5 text-zinc-300">
                   <Loader2 className="h-3.5 w-3.5 animate-spin text-[var(--gc-accent)]" />{" "}
@@ -677,7 +677,7 @@ export function ExportDialog({ open, onOpenChange }: { open: boolean; onOpenChan
 
           {/* Resultado */}
           {result && (
-            <div className="space-y-2 rounded-lg border border[var(--gc-accent-40)] bg[var(--gc-accent-10)] p-2.5">
+            <div className="space-y-2 rounded-lg border border-[var(--gc-accent-40)] bg-[var(--gc-accent-10)] p-2.5">
               <div className="flex items-center justify-between gap-2">
                 <span className="flex min-w-0 items-center gap-1.5 text-xs text-zinc-200">
                   <CheckCircle2 className="h-4 w-4 shrink-0 text-[var(--gc-accent)]" />
@@ -686,7 +686,7 @@ export function ExportDialog({ open, onOpenChange }: { open: boolean; onOpenChan
                 <Button
                   size="sm"
                   variant="outline"
-                  className="h-6 shrink-0 gap-1 border[var(--gc-accent-40)] bg-transparent text-[11px] text-[var(--gc-accent)] hover:bg[var(--gc-accent-10)]"
+                  className="h-6 shrink-0 gap-1 border-[var(--gc-accent-40)] bg-transparent text-[11px] text-[var(--gc-accent)] hover:bg-[var(--gc-accent-10)]"
                   onClick={() => {
                     void deliverExport(result.blob, result.name);
                   }}

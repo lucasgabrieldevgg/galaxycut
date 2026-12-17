@@ -739,7 +739,7 @@ export function Timeline() {
           <Button
             variant="ghost"
             size="sm"
-            className={`h-7 gap-1 px-2 text-xs ${snapOn ? "bg[var(--gc-accent-15)] text-[var(--gc-accent)] hover:bg[var(--gc-accent-25)]" : "text-zinc-400 hover:bg-[#1c2430]"}`}
+            className={`h-7 gap-1 px-2 text-xs ${snapOn ? "bg-[var(--gc-accent-15)] text-[var(--gc-accent)] hover:bg-[var(--gc-accent-25)]" : "text-zinc-400 hover:bg-[#1c2430]"}`}
             onClick={() => setSettings({ snapEnabled: !snapOn })}
           >
             <Magnet className="h-3.5 w-3.5" /> {t("tl.snap")}
@@ -989,7 +989,7 @@ export function Timeline() {
 
                   {/* corpo da faixa — aceita soltar mídia/arquivo/pasta */}
                   <div
-                    className={`relative flex-1 transition-colors ${dropHint?.trackId === track.id ? "bg[var(--gc-accent-7)]" : ""}`}
+                    className={`relative flex-1 transition-colors ${dropHint?.trackId === track.id ? "bg-[var(--gc-accent-7)]" : ""}`}
                     data-empty="1"
                     onDragOver={(e) => {
                       if (e.dataTransfer.types.includes("Files") || e.dataTransfer.types.includes(MEDIA_DND_TYPE)) {
@@ -1089,7 +1089,7 @@ export function Timeline() {
 
       {/* barra flutuante do MODO SELEÇÃO (duplo clique num clipe) */}
       {batchMode && (
-        <div className="absolute left-1/2 top-2 z-40 flex -translate-x-1/2 items-center gap-2 rounded-full border border[var(--gc-accent-50)] bg-[#121722]/95 px-3 py-1.5 shadow-[0_0_20px_var(--gc-accent-25)] backdrop-blur">
+        <div className="absolute left-1/2 top-2 z-40 flex -translate-x-1/2 items-center gap-2 rounded-full border border-[var(--gc-accent-50)] bg-[#121722]/95 px-3 py-1.5 shadow-[0_0_20px_var(--gc-accent-25)] backdrop-blur">
           <ListChecks className="h-4 w-4 text-[var(--gc-accent)]" />
           <span className="text-[11px] font-medium text-zinc-200">
             {t("sel.mode")} · {t("sel.count", { n: selectedIds.length })}
@@ -1142,7 +1142,7 @@ export function Timeline() {
                 setJoinOpen(false);
                 toast.success(n ? t("join.doneAll", { n }) : t("join.already"));
               }}
-              className="flex w-full items-center gap-2 rounded-lg border border[var(--gc-accent-40)] bg[var(--gc-accent-10)] px-3 py-2.5 text-left transition hover:bg[var(--gc-accent-20)]"
+              className="flex w-full items-center gap-2 rounded-lg border border-[var(--gc-accent-40)] bg-[var(--gc-accent-10)] px-3 py-2.5 text-left transition hover:bg-[var(--gc-accent-20)]"
             >
               <UnfoldHorizontal className="h-4 w-4 text-[var(--gc-accent)]" />
               <span>
@@ -1210,7 +1210,7 @@ export function Timeline() {
                 setAskAspect(null);
                 toast.success(t("ask.changed"), { description: t("ask.changedDesc") });
               }}
-              className="rounded-lg border border[var(--gc-accent-50)] bg[var(--gc-accent-10)] px-3 py-2.5 text-xs font-semibold text-[var(--gc-accent)] transition hover:bg[var(--gc-accent-20)]"
+              className="rounded-lg border border-[var(--gc-accent-50)] bg-[var(--gc-accent-10)] px-3 py-2.5 text-xs font-semibold text-[var(--gc-accent)] transition hover:bg-[var(--gc-accent-20)]"
             >
               {t("ask.change", { r: askAspect ? `${askAspect.w}×${askAspect.h}` : "" })}
             </button>
@@ -1297,7 +1297,7 @@ function TransitionJunction({
               onClick={() => useProject.getState().setTransition(right.id, tt.type === "none" ? undefined : { type: tt.type as TransitionType, duration: trans?.duration ?? 0.5 })}
               className={`flex items-center gap-1.5 rounded-md border px-2 py-1.5 text-[10px] transition ${
                 (trans?.type ?? "none") === tt.type
-                  ? "border-[var(--gc-accent)] bg[var(--gc-accent-10)] text-[var(--gc-accent)]"
+                  ? "border-[var(--gc-accent)] bg-[var(--gc-accent-10)] text-[var(--gc-accent)]"
                   : "border-[#2a3546] text-zinc-400 hover:border-[#3a4759]"
               }`}
             >

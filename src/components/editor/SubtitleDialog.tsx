@@ -220,7 +220,7 @@ export function SubtitleDialog() {
                 if (job.running) job.setMinimized(true);
                 job.setOpen(false);
               }}
-              className="ml-auto flex h-6 w-6 items-center justify-center rounded-md border border-[#2a3546] text-zinc-400 transition hover:border[var(--gc-accent-50)] hover:text-[var(--gc-accent)]"
+              className="ml-auto flex h-6 w-6 items-center justify-center rounded-md border border-[#2a3546] text-zinc-400 transition hover:border-[var(--gc-accent-50)] hover:text-[var(--gc-accent)]"
               title={t("sub.minimizeHint")}
               aria-label={t("sub.minimize")}
             >
@@ -324,7 +324,7 @@ export function SubtitleDialog() {
                       onClick={() => handleSelectPreset(p)}
                       className={`relative flex flex-col items-center gap-1 rounded-lg border p-1.5 transition ${
                         isSel
-                          ? "border-[var(--gc-accent)] bg[var(--gc-accent-10)] shadow-[0_0_12px_var(--gc-accent-20)]"
+                          ? "border-[var(--gc-accent)] bg-[var(--gc-accent-10)] shadow-[0_0_12px_var(--gc-accent-20)]"
                           : "border-[#2a3546] hover:border-[#3a4759] bg-[#0e1320]"
                       }`}
                       title={p.name}
@@ -374,7 +374,7 @@ export function SubtitleDialog() {
                         }}
                         className={`rounded-md border p-1.5 text-left transition ${
                           isSel
-                            ? "border-[var(--gc-accent)] bg[var(--gc-accent-10)] text-[var(--gc-accent)]"
+                            ? "border-[var(--gc-accent)] bg-[var(--gc-accent-10)] text-[var(--gc-accent)]"
                             : "border-[#2a3546] bg-[#121722] text-zinc-400 hover:border-[#3a4759]"
                         }`}
                       >
@@ -493,7 +493,7 @@ export function SubtitleDialog() {
                         onClick={() => updateStyle({ bg: bg.val, bgPad: bg.val ? 18 : 0, bgRadius: 8 })}
                         className={`rounded border p-1 text-[9px] truncate transition ${
                           isSel
-                            ? "border-[var(--gc-accent)] bg[var(--gc-accent-10)] text-[var(--gc-accent)] font-bold"
+                            ? "border-[var(--gc-accent)] bg-[var(--gc-accent-10)] text-[var(--gc-accent)] font-bold"
                             : "border-[#2a3546] bg-[#121722] text-zinc-400 hover:border-[#3a4759]"
                         }`}
                       >
@@ -528,7 +528,7 @@ export function SubtitleDialog() {
                       type="button"
                       onClick={() => updateStyle({ bold: !customStyle.bold })}
                       className={`h-8 w-8 rounded border text-xs font-bold transition flex items-center justify-center ${
-                        customStyle.bold ? "border-[var(--gc-accent)] bg[var(--gc-accent-10)] text-[var(--gc-accent)]" : "border-[#2a3546] text-zinc-400"
+                        customStyle.bold ? "border-[var(--gc-accent)] bg-[var(--gc-accent-10)] text-[var(--gc-accent)]" : "border-[#2a3546] text-zinc-400"
                       }`}
                       title="Negrito"
                     >
@@ -538,7 +538,7 @@ export function SubtitleDialog() {
                       type="button"
                       onClick={() => updateStyle({ italic: !customStyle.italic })}
                       className={`h-8 w-8 rounded border text-xs italic transition flex items-center justify-center ${
-                        customStyle.italic ? "border-[var(--gc-accent)] bg[var(--gc-accent-10)] text-[var(--gc-accent)]" : "border-[#2a3546] text-zinc-400"
+                        customStyle.italic ? "border-[var(--gc-accent)] bg-[var(--gc-accent-10)] text-[var(--gc-accent)]" : "border-[#2a3546] text-zinc-400"
                       }`}
                       title="Itálico"
                     >
@@ -548,7 +548,7 @@ export function SubtitleDialog() {
                       type="button"
                       onClick={() => updateStyle({ uppercase: !customStyle.uppercase })}
                       className={`h-8 w-8 rounded border text-[10px] font-bold transition flex items-center justify-center ${
-                        customStyle.uppercase ? "border-[var(--gc-accent)] bg[var(--gc-accent-10)] text-[var(--gc-accent)]" : "border-[#2a3546] text-zinc-400"
+                        customStyle.uppercase ? "border-[var(--gc-accent)] bg-[var(--gc-accent-10)] text-[var(--gc-accent)]" : "border-[#2a3546] text-zinc-400"
                       }`}
                       title="CAIXA ALTA"
                     >
@@ -587,7 +587,7 @@ export function SubtitleDialog() {
                     disabled={job.running}
                     onClick={() => setSettings({ captionMaxWords: n })}
                     className={`rounded border py-1 text-center transition ${
-                      maxWords === n ? "border-[var(--gc-accent)] bg[var(--gc-accent-10)] text-[var(--gc-accent)] font-bold text-xs" : "border-[#2a3546] text-zinc-400 text-xs"
+                      maxWords === n ? "border-[var(--gc-accent)] bg-[var(--gc-accent-10)] text-[var(--gc-accent)] font-bold text-xs" : "border-[#2a3546] text-zinc-400 text-xs"
                     }`}
                   >
                     {n}
@@ -613,7 +613,7 @@ export function SubtitleDialog() {
                       type="button"
                       onClick={() => setSettings({ captionPos: { x: 0, y: pos.y } })}
                       className={`rounded border py-1 text-center transition text-xs ${
-                        isSel ? "border-[var(--gc-accent)] bg[var(--gc-accent-10)] text-[var(--gc-accent)] font-bold" : "border-[#2a3546] text-zinc-400"
+                        isSel ? "border-[var(--gc-accent)] bg-[var(--gc-accent-10)] text-[var(--gc-accent)] font-bold" : "border-[#2a3546] text-zinc-400"
                       }`}
                     >
                       {pos.label}
@@ -632,7 +632,7 @@ export function SubtitleDialog() {
           )}
 
           {job.running && (
-            <div className="space-y-2 rounded-lg border border[var(--gc-accent-30)] bg[var(--gc-accent-5)] p-3">
+            <div className="space-y-2 rounded-lg border border-[var(--gc-accent-30)] bg-[var(--gc-accent-5)] p-3">
               <div className="flex items-center justify-between text-xs">
                 <span className="flex items-center gap-1.5 text-zinc-300">
                   <Loader2 className="h-3.5 w-3.5 animate-spin text-[var(--gc-accent)]" /> {stageLabel}

@@ -105,7 +105,7 @@ export function UpdateDialog() {
 
         {/* download da atualização em andamento (app) */}
         {desktop && dlState === "downloading" && (
-          <div className="space-y-2 rounded-lg border border[var(--gc-accent-30)] bg[var(--gc-accent-5)] p-3">
+          <div className="space-y-2 rounded-lg border border-[var(--gc-accent-30)] bg-[var(--gc-accent-5)] p-3">
             <div className="flex items-center justify-between text-xs">
               <span className="flex items-center gap-1.5 text-zinc-300">
                 <Loader2 className="h-3.5 w-3.5 animate-spin text-[var(--gc-accent)]" /> {t("upd.downloading")}
@@ -116,7 +116,7 @@ export function UpdateDialog() {
           </div>
         )}
         {desktop && dlState === "ready" && (
-          <p className="flex items-center gap-2 rounded-lg border border[var(--gc-accent-40)] bg[var(--gc-accent-10)] p-2.5 text-[11px] text-[var(--gc-accent-text)]">
+          <p className="flex items-center gap-2 rounded-lg border border-[var(--gc-accent-40)] bg-[var(--gc-accent-10)] p-2.5 text-[11px] text-[var(--gc-accent-text)]">
             <Check className="h-4 w-4 shrink-0" /> {t("upd.downloaded")}
           </p>
         )}

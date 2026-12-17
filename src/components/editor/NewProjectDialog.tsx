@@ -22,7 +22,7 @@ function AspectSquare({ w, h, active }: { w: number; h: number; active: boolean 
   const gh = ratio >= 1 ? Math.max(10, Math.round(box / ratio)) : box;
   return (
     <span
-      className={`block rounded-[3px] border-2 transition ${active ? "border-[var(--gc-accent)] bg[var(--gc-accent-25)]" : "border-zinc-600 bg-zinc-700/40"}`}
+      className={`block rounded-[3px] border-2 transition ${active ? "border-[var(--gc-accent)] bg-[var(--gc-accent-25)]" : "border-zinc-600 bg-zinc-700/40"}`}
       style={{ width: gw, height: gh }}
       aria-hidden
     />
@@ -90,7 +90,7 @@ export function NewProjectDialog({
           type="button"
           onClick={() => setKey(a.key)}
           className={`flex flex-col items-center gap-1.5 rounded-lg border px-2 py-2.5 transition ${
-            key === a.key ? "border-[var(--gc-accent)] bg[var(--gc-accent-10)]" : "border-[#2a3546] hover:border-[#3a4759]"
+            key === a.key ? "border-[var(--gc-accent)] bg-[var(--gc-accent-10)]" : "border-[#2a3546] hover:border-[#3a4759]"
           }`}
           title={a.hint}
         >
@@ -125,7 +125,7 @@ export function NewProjectDialog({
               type="button"
               onClick={() => setKey("custom")}
               className={`mt-1.5 flex w-full items-center gap-2.5 rounded-lg border px-3 py-2.5 text-left transition ${
-                isCustom ? "border-[var(--gc-accent)] bg[var(--gc-accent-10)]" : "border-[#2a3546] hover:border-[#3a4759]"
+                isCustom ? "border-[var(--gc-accent)] bg-[var(--gc-accent-10)]" : "border-[#2a3546] hover:border-[#3a4759]"
               }`}
             >
               <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md border border-dashed border-zinc-500 text-zinc-400">
@@ -139,7 +139,7 @@ export function NewProjectDialog({
               </span>
             </button>
             {isCustom && (
-              <div className="mt-2 space-y-2 rounded-lg border border[var(--gc-accent-30)] bg[var(--gc-accent-5)] p-3">
+              <div className="mt-2 space-y-2 rounded-lg border border-[var(--gc-accent-30)] bg-[var(--gc-accent-5)] p-3">
                 <div className="grid grid-cols-2 gap-2">
                   <div>
                     <Label className="mb-1 block text-[10px] text-zinc-400">{t("np.width")} (px)</Label>

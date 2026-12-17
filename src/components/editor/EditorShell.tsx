@@ -428,7 +428,7 @@ function SubtitleMiniBar() {
         job.setMinimized(false);
         job.setOpen(true);
       }}
-      className="gc-pop-centered fixed left-1/2 top-14 z-40 flex -translate-x-1/2 items-center gap-2 rounded-full border border[var(--gc-accent-40)] bg-[#121722]/95 px-4 py-1.5 shadow-[0_0_18px_var(--gc-accent-25)] backdrop-blur transition-colors duration-150 hover:border-[var(--gc-accent)]"
+      className="gc-pop-centered fixed left-1/2 top-14 z-40 flex -translate-x-1/2 items-center gap-2 rounded-full border border-[var(--gc-accent-40)] bg-[#121722]/95 px-4 py-1.5 shadow-[0_0_18px_var(--gc-accent-25)] backdrop-blur transition-colors duration-150 hover:border-[var(--gc-accent)]"
       title={tr("sub.miniOpen")}
     >
       <Loader2 className="h-3.5 w-3.5 animate-spin text-[var(--gc-accent)]" />
@@ -450,13 +450,13 @@ function MobileLayout({ canvasRef, onExport }: { canvasRef: React.RefObject<HTML
       <div className="flex h-8 shrink-0 items-center gap-1.5 border-b border-[#1c2430] bg-[#10151d] px-2">
         <button
           onClick={() => setPanel((p) => (p === "media" ? "none" : "media"))}
-          className={`gc-choice rounded-md px-2.5 py-1 text-[11px] ${panel === "media" ? "bg[var(--gc-accent-15)] text-[var(--gc-accent)]" : "text-zinc-400"}`}
+          className={`gc-choice rounded-md px-2.5 py-1 text-[11px] ${panel === "media" ? "bg-[var(--gc-accent-15)] text-[var(--gc-accent)]" : "text-zinc-400"}`}
         >
           {t("mp.media")}
         </button>
         <button
           onClick={() => setPanel((p) => (p === "inspector" ? "none" : "inspector"))}
-          className={`gc-choice rounded-md px-2.5 py-1 text-[11px] ${panel === "inspector" ? "bg[var(--gc-accent-15)] text-[var(--gc-accent)]" : "text-zinc-400"}`}
+          className={`gc-choice rounded-md px-2.5 py-1 text-[11px] ${panel === "inspector" ? "bg-[var(--gc-accent-15)] text-[var(--gc-accent)]" : "text-zinc-400"}`}
         >
           {t("ed.props")}
         </button>

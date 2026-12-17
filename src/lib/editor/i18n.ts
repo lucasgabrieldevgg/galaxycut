@@ -1,6 +1,6 @@
-// GalaxyCut — idiomas do app (Português padrão, English, Español).
+// GalaxyCut — idiomas do app (English original/padrão, Português, Español).
 // O seletor fica em Configurações → Geral e no onboarding. Chaves sem
-// tradução caem no português (fallback), então nada quebra.
+// tradução caem no inglês (fallback), então nada quebra.
 "use client";
 
 import { create } from "zustand";
@@ -8,15 +8,14 @@ import { create } from "zustand";
 export type LangId = "pt" | "en" | "es";
 
 export const LANGUAGES: { id: LangId; label: string; flag: string }[] = [
-  { id: "pt", label: "Português (BR)", flag: "🇧🇷" },
   { id: "en", label: "English", flag: "🇺🇸" },
+  { id: "pt", label: "Português (BR)", flag: "🇧🇷" },
   { id: "es", label: "Español", flag: "🇪🇸" },
 ];
 
 type Dict = Record<string, string>;
 
-// Português = texto padrão do app (todas as chaves SEMPRE preenchidas aqui;
-// EN/ES cobrem tudo — o que faltar cai no PT)
+// English = texto original do app; PT/ES cobrem tudo — o que faltar cai no EN
 export const PT: Dict = {
   // home
   "home.subtitle": "editor de vídeo livre, no navegador",
@@ -1326,6 +1325,15 @@ export const PT: Dict = {
   "tb.shortAi": "Short AI",
   "tb.shortAiHint": "GalaxyCut AI: gravei, montou — monta o Short sozinho",
   "tb.paletteHint": "Buscar qualquer função (Ctrl+K)",
+  "intro.skip": "Pular ▸",
+  "intro.loading": "Carregando seu estúdio…",
+  "intro.ready": "Bora editar!",
+  "intro.enter": "Entrar no editor",
+  "intro.langTitle": "Escolha seu idioma",
+  "intro.langHint": "Dá pra trocar depois em Configurações.",
+  "intro.language": "Idioma",
+  "stock.loadingFile": "Carregando arquivo...",
+  "stock.playbackError": "Não foi possível reproduzir aqui",
 };
 
 export const EN: Dict = {
@@ -2604,6 +2612,15 @@ export const EN: Dict = {
   "tb.shortAi": "Short AI",
   "tb.shortAiHint": "GalaxyCut AI: record it, assembled",
   "tb.paletteHint": "Search any feature (Ctrl+K)",
+  "intro.skip": "Skip ▸",
+  "intro.loading": "Loading your studio…",
+  "intro.ready": "Let's edit!",
+  "intro.enter": "Enter the editor",
+  "intro.langTitle": "Choose your language",
+  "intro.langHint": "You can change it later in Settings.",
+  "intro.language": "Language",
+  "stock.loadingFile": "Loading file...",
+  "stock.playbackError": "Could not play it here",
 };
 
 export const ES: Dict = {
@@ -3882,6 +3899,15 @@ export const ES: Dict = {
   "tb.shortAi": "Short AI",
   "tb.shortAiHint": "GalaxyCut AI: grabé, se montó",
   "tb.paletteHint": "Buscar cualquier función (Ctrl+K)",
+  "intro.skip": "Saltar ▸",
+  "intro.loading": "Cargando tu estudio…",
+  "intro.ready": "¡A editar!",
+  "intro.enter": "Entrar al editor",
+  "intro.langTitle": "Elige tu idioma",
+  "intro.langHint": "Puedes cambiarlo luego en Ajustes.",
+  "intro.language": "Idioma",
+  "stock.loadingFile": "Cargando archivo...",
+  "stock.playbackError": "No se pudo reproducir aquí",
 };
 
 const DICTS: Record<LangId, Dict> = { pt: PT, en: EN, es: ES };
@@ -3894,7 +3920,7 @@ interface LangState {
 const LS_KEY = "galaxycut_lang_v1";
 
 export const useLang = create<LangState>((set, get) => ({
-  lang: "pt",
+  lang: "en", // EN original; quem já escolheu mantém (localStorage manda)
   setLang: (l) => {
     set({ lang: l });
     // M-07: <html lang> acompanha a UI (leitor de tela pronuncia certo)
@@ -3926,7 +3952,7 @@ if (typeof window !== "undefined") {
 /** Traduz uma chave no idioma atual; {nome} é substituído por placeholders. */
 export function t(key: string, vars?: Record<string, string | number>): string {
   const lang = useLang.getState().lang;
-  let s = DICTS[lang][key] ?? PT[key] ?? key;
+  let s = DICTS[lang][key] ?? EN[key] ?? key;
   if (vars) {
     for (const [k, v] of Object.entries(vars)) s = s.split(`{${k}}`).join(String(v)); // M-07: todas as ocorrências
   }

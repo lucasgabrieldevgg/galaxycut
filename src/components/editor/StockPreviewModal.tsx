@@ -27,6 +27,7 @@ import {
 } from "lucide-react";
 import { StockItem, resolveStockPlayable } from "@/lib/editor/stockClient";
 import { useFavorites } from "@/lib/editor/favorites";
+import { useT } from "@/lib/editor/i18n";
 import { licenseLevel, LICENSE_STYLE } from "@/lib/editor/types";
 
 interface StockPreviewModalProps {
@@ -44,6 +45,7 @@ function fmt(t: number): string {
 }
 
 export function StockPreviewModal({ item, open, onOpenChange, onAddStock }: StockPreviewModalProps) {
+  const t = useT();
   const [resolvedUrl, setResolvedUrl] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -233,7 +235,7 @@ export function StockPreviewModal({ item, open, onOpenChange, onAddStock }: Stoc
           {loading && (
             <div className="absolute inset-0 z-30 flex flex-col items-center justify-center bg-black/75 backdrop-blur-xs gap-2">
               <Loader2 className="h-8 w-8 animate-spin text-[var(--gc-accent)]" />
-              <span className="text-xs text-zinc-300 font-medium">Carregando arquivo...</span>
+              <span className="text-xs text-zinc-300 font-medium">{t("stock.loadingFile")}</span>
             </div>
           )}
 
@@ -242,7 +244,7 @@ export function StockPreviewModal({ item, open, onOpenChange, onAddStock }: Stoc
             <div className="absolute inset-0 z-30 flex flex-col items-center justify-center gap-3 bg-[#0a0e15] p-6 text-center">
               {item.thumb && <img src={item.thumb} alt="" className="max-h-40 rounded-md border border-[#232d3d] object-contain" />}
               <div className="flex items-center gap-2 text-sm font-semibold text-zinc-200">
-                <AlertTriangle className="h-4 w-4 text-amber-400" /> Não foi possível reproduzir aqui
+                <AlertTriangle className="h-4 w-4 text-amber-400" /> {t("stock.playbackError")}
               </div>
               <p className="max-w-sm text-[11px] leading-relaxed text-zinc-500">
                 Este item não tem um arquivo de vídeo/áudio que o navegador consiga tocar (só a página original). Abra no site da fonte para assistir lá.

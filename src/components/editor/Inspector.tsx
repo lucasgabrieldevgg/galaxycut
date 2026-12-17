@@ -166,7 +166,7 @@ function NumStepper({
             type="button"
             aria-label={dir === 1 ? "aumentar" : "diminuir"}
             title={t("ins.stepperHint")}
-            className={`flex h-[13px] w-4 items-center justify-center text-zinc-500 transition select-none hover:bg[var(--gc-accent-15)] hover:text-[var(--gc-accent)] ${
+            className={`flex h-[13px] w-4 items-center justify-center text-zinc-500 transition select-none hover:bg-[var(--gc-accent-15)] hover:text-[var(--gc-accent)] ${
               dir === -1 ? "border-t border-[#2a3546]" : ""
             }`}
             onPointerDown={(e) => {
@@ -460,7 +460,7 @@ function ClipInspector({ clip }: { clip: Clip }) {
             variant="outline"
             size="sm"
             onClick={applyStyleToAllCaptions}
-            className="w-full gap-1.5 border-[#2a3546] bg-transparent text-[11px] text-zinc-300 hover:border[var(--gc-accent-50)] hover:text-[var(--gc-accent)]"
+            className="w-full gap-1.5 border-[#2a3546] bg-transparent text-[11px] text-zinc-300 hover:border-[var(--gc-accent-50)] hover:text-[var(--gc-accent)]"
             title={t("ins.copyStyle")}
           >
             <Paintbrush className="h-3.5 w-3.5" /> Aplicar este estilo a todas as legendas
@@ -498,7 +498,7 @@ function ClipInspector({ clip }: { clip: Clip }) {
                       onClick={() => update({ text: { ...clip.text!, highlightAnim: a } })}
                       className={`rounded-md border px-1 py-1.5 text-[10px] transition ${
                         clip.text!.highlightAnim === a
-                          ? "border-[var(--gc-accent)] bg[var(--gc-accent-10)] text-[var(--gc-accent)]"
+                          ? "border-[var(--gc-accent)] bg-[var(--gc-accent-10)] text-[var(--gc-accent)]"
                           : "border-[#2a3546] text-zinc-400 hover:border-[#3a4759]"
                       }`}
                     >

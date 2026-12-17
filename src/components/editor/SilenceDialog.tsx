@@ -155,7 +155,7 @@ export function SilenceDialog({ open, onOpenChange }: { open: boolean; onOpenCha
             </span>
           </div>
           {sameFileClips.length > 1 && (
-            <p className="flex items-start gap-2 rounded-lg border border[var(--gc-accent-30)] bg[var(--gc-accent-7)] p-2.5 text-[11px] leading-relaxed text-[var(--gc-accent-text)]">
+            <p className="flex items-start gap-2 rounded-lg border border-[var(--gc-accent-30)] bg-[var(--gc-accent-7)] p-2.5 text-[11px] leading-relaxed text-[var(--gc-accent-text)]">
               <AudioLines className="mt-0.5 h-3.5 w-3.5 shrink-0" />
               {t("sd.multiInfo", { n: sameFileClips.length })}
             </p>
@@ -179,7 +179,7 @@ export function SilenceDialog({ open, onOpenChange }: { open: boolean; onOpenCha
                   disabled={busy}
                   onClick={() => { setPreset(p.id); setMinDur(p.opts.minDuration); }}
                   className={`rounded-md border px-2 py-1.5 text-center transition ${
-                    preset === p.id ? "border-[var(--gc-accent)] bg[var(--gc-accent-10)]" : "border-[#2a3546] hover:border-[#3a4759]"
+                    preset === p.id ? "border-[var(--gc-accent)] bg-[var(--gc-accent-10)]" : "border-[#2a3546] hover:border-[#3a4759]"
                   }`}
                   title={t(`sd.preset.${p.id}Hint`)}
                 >
@@ -229,7 +229,7 @@ export function SilenceDialog({ open, onOpenChange }: { open: boolean; onOpenCha
                     type="button"
                     onClick={() => setSpans((ss) => (ss ? ss.map((x, j) => (j === i ? { ...x, on: !x.on } : x)) : ss))}
                     className={`flex w-full items-center gap-2 rounded-md border px-2 py-1.5 text-left transition ${
-                      s.on ? "border[var(--gc-accent-50)] bg[var(--gc-accent-5)]" : "border-[#2a3546] opacity-60"
+                      s.on ? "border-[var(--gc-accent-50)] bg-[var(--gc-accent-5)]" : "border-[#2a3546] opacity-60"
                     }`}
                   >
                     {s.on ? <CheckSquare className="h-3.5 w-3.5 shrink-0 text-[var(--gc-accent)]" /> : <Square className="h-3.5 w-3.5 shrink-0 text-zinc-500" />}
@@ -269,7 +269,7 @@ export function SilenceDialog({ open, onOpenChange }: { open: boolean; onOpenCha
                       type="button"
                       onClick={() => setMode(m.id)}
                       className={`flex w-full items-center gap-2 rounded-md border px-2.5 py-2 text-left transition ${
-                        mode === m.id ? "border-[var(--gc-accent)] bg[var(--gc-accent-10)]" : "border-[#2a3546] hover:border-[#3a4759]"
+                        mode === m.id ? "border-[var(--gc-accent)] bg-[var(--gc-accent-10)]" : "border-[#2a3546] hover:border-[#3a4759]"
                       }`}
                     >
                       <span className={mode === m.id ? "text-[var(--gc-accent)]" : "text-zinc-500"}>{m.icon}</span>

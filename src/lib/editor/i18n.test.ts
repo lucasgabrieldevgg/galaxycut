@@ -37,7 +37,7 @@ describe("transições", () => {
         expect(t(key), `${lang}:${key}`).not.toBe(key);
       }
     }
-    useLang.setState({ lang: "pt" });
+    useLang.setState({ lang: "en" });
   });
 });
 
@@ -60,12 +60,16 @@ describe("t()", () => {
     expect(t("home.upToDate", { v: "9" })).toContain("(9)");
   });
 
-  it("volta pro PT quando o idioma ativo não tem a chave", () => {
-    // simula um dicionário incompleto sem depender de estado global sujo
-    const backup = EN["ed.textDefault"];
-    delete EN["ed.textDefault"];
-    useLang.setState({ lang: "en" });
-    expect(t("ed.textDefault")).toBe("Seu texto aqui"); // fallback PT
-    EN["ed.textDefault"] = backup;
+  it("volta pro EN (original) quando o idioma ativo não tem a chave", () => {
+    const backup = PT["ed.textDefault"];
+    delete PT["ed.textDefault"];
+    useLang.setState({ lang: "pt" });
+    expect(t("ed.textDefault")).toBe("Your text here"); // fallback EN
+    PT["ed.textDefault"] = backup;
+  });
+
+  it("intro.* existe nos 3 idiomas", () => {
+    for (const k of ["intro.skip","intro.loading","intro.ready","intro.enter","intro.langTitle","intro.langHint","intro.language"])
+      for (const d of [PT, EN, ES]) expect(d[k], k).toBeTruthy();
   });
 });

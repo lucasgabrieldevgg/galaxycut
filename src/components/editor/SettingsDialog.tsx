@@ -117,7 +117,7 @@ export function SettingsDialog({ open, onOpenChange }: { open: boolean; onOpenCh
                 <div className="flex justify-center pb-2">
                   <button
                     onClick={reopenOnboarding}
-                    className="flex items-center gap-1.5 rounded-lg border border-[#232d3d] bg-[#0e1320] px-3 py-1.5 text-[11px] text-zinc-400 transition hover:border[var(--gc-accent-40)] hover:text-[var(--gc-accent)]"
+                    className="flex items-center gap-1.5 rounded-lg border border-[#232d3d] bg-[#0e1320] px-3 py-1.5 text-[11px] text-zinc-400 transition hover:border-[var(--gc-accent-40)] hover:text-[var(--gc-accent)]"
                   >
                     <Rocket className="h-3.5 w-3.5" /> {t("st.redoOnboarding")}
                   </button>
@@ -159,7 +159,7 @@ function LanguageSection() {
             key={l.id}
             onClick={() => setLang(l.id)}
             className={`rounded-lg border p-2 text-center transition ${
-              lang === l.id ? "border-[var(--gc-accent)] bg[var(--gc-accent-10)]" : "border-[#2a3546] hover:border-[#3a4759]"
+              lang === l.id ? "border-[var(--gc-accent)] bg-[var(--gc-accent-10)]" : "border-[#2a3546] hover:border-[#3a4759]"
             }`}
           >
             <span className="block text-base leading-none">{l.flag}</span>
@@ -225,7 +225,7 @@ function AutosaveSection() {
             key={o.v}
             onClick={() => set({ autosaveMin: o.v })}
             className={`rounded-md border px-1 py-1 text-[10px] transition ${
-              autosaveMin === o.v ? "border-[var(--gc-accent)] bg[var(--gc-accent-10)] text-[var(--gc-accent)]" : "border-[#2a3546] text-zinc-400 hover:border-[#3a4759]"
+              autosaveMin === o.v ? "border-[var(--gc-accent)] bg-[var(--gc-accent-10)] text-[var(--gc-accent)]" : "border-[#2a3546] text-zinc-400 hover:border-[#3a4759]"
             }`}
           >
             {o.label}
@@ -280,7 +280,7 @@ function PlayheadModeBtn({ id }: { id: PlayheadMode }) {
   return (
     <button
       onClick={() => useSettings.getState().set({ playheadMode: id })}
-      className={`rounded-lg border p-2.5 text-left transition ${cur === id ? "border-[var(--gc-accent)] bg[var(--gc-accent-10)]" : "border-[#2a3546] hover:border-[#3a4759]"}`}
+      className={`rounded-lg border p-2.5 text-left transition ${cur === id ? "border-[var(--gc-accent)] bg-[var(--gc-accent-10)]" : "border-[#2a3546] hover:border-[#3a4759]"}`}
     >
       <span className={`block text-[11px] font-semibold ${cur === id ? "text-[var(--gc-accent)]" : "text-zinc-300"}`}>{label}</span>
       <span className="block text-[10px] leading-snug text-zinc-500">{hint}</span>
@@ -360,7 +360,7 @@ function WhisperBtn({ id }: { id: WhisperModelId }) {
   return (
     <button
       onClick={() => useSettings.getState().set({ whisperModel: id })}
-      className={`rounded-lg border p-2 text-center transition ${cur === id ? "border-[var(--gc-accent)] bg[var(--gc-accent-10)]" : "border-[#2a3546] hover:border-[#3a4759]"}`}
+      className={`rounded-lg border p-2 text-center transition ${cur === id ? "border-[var(--gc-accent)] bg-[var(--gc-accent-10)]" : "border-[#2a3546] hover:border-[#3a4759]"}`}
     >
       <span className={`block text-[11px] font-semibold ${cur === id ? "text-[var(--gc-accent)]" : "text-zinc-300"}`}>{label}</span>
       <span className="block text-[9px] leading-tight text-zinc-500">{hint}</span>
@@ -373,7 +373,7 @@ function CaptionBtn({ id, name, props }: { id: string; name: string; props: Reco
   return (
     <button
       onClick={() => useSettings.getState().set({ captionPreset: id })}
-      className={`flex flex-col items-center gap-1 rounded-lg border px-1 py-2 transition ${cur === id ? "border-[var(--gc-accent)] bg[var(--gc-accent-10)]" : "border-[#2a3546] hover:border-[#3a4759]"}`}
+      className={`flex flex-col items-center gap-1 rounded-lg border px-1 py-2 transition ${cur === id ? "border-[var(--gc-accent)] bg-[var(--gc-accent-10)]" : "border-[#2a3546] hover:border-[#3a4759]"}`}
       title={name}
     >
       {/* v7.3: preview em canvas com as cores reais (contorno atrás, como no vídeo) */}
@@ -546,7 +546,7 @@ function ShortcutsTab() {
                     <div
                       key={d.id}
                       className={`flex items-center justify-between gap-2 rounded-md border px-2.5 py-1.5 ${
-                        isCapture ? "border-[var(--gc-accent)] bg[var(--gc-accent-10)]" : "border-[#232d3d] bg-[#0e1320]"
+                        isCapture ? "border-[var(--gc-accent)] bg-[var(--gc-accent-10)]" : "border-[#232d3d] bg-[#0e1320]"
                       }`}
                     >
                       <span className="text-[11px] text-zinc-300">{label}</span>
@@ -572,7 +572,7 @@ function ShortcutsTab() {
                               onClick={() => setCapturing(d.id)}
                               className={`rounded border px-1.5 py-0.5 font-mono text-[10px] transition ${
                                 combo
-                                  ? "border-[#2a3546] bg-[#151b26] text-zinc-300 hover:border[var(--gc-accent-60)] hover:text-[var(--gc-accent)]"
+                                  ? "border-[#2a3546] bg-[#151b26] text-zinc-300 hover:border-[var(--gc-accent-60)] hover:text-[var(--gc-accent)]"
                                   : "border-dashed border-amber-500/50 text-amber-400"
                               }`}
                               title={t("st.scHint")}

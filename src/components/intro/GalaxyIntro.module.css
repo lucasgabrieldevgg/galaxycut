@@ -1,0 +1,85 @@
+.intro{position:absolute;inset:0;z-index:60;color:#e8edf5;font-family:Inter,system-ui,sans-serif}
+.tracks{position:relative}
+
+  
+  
+  
+  
+  /* palco da intro ---------- */
+  .intro{position:absolute;inset:0;perspective:1100px;background:
+    radial-gradient(900px 500px at 70% 18%,rgba(77,107,254,.20),transparent 60%),
+    radial-gradient(800px 520px at 22% 82%,rgba(34,197,94,.16),transparent 60%),#080b11;
+    transition:opacity .45s ease}
+  .gone{opacity:0;pointer-events:none}
+  /* timeline em perspectiva no fundo */
+  .floor{position:absolute;left:50%;bottom:-16%;width:150vmax;height:72vh;transform:translateX(-50%) rotateX(63deg);
+    transform-origin:50% 100%;opacity:.55;
+    background:
+      repeating-linear-gradient(90deg,transparent 0 118px,rgba(255,255,255,.10) 118px 119px),
+      repeating-linear-gradient(0deg,rgba(77,107,254,.20) 0 54px,rgba(34,197,94,.16) 54px 108px,rgba(255,255,255,.05) 108px 162px);
+    -webkit-mask-image:linear-gradient(to top,#000 30%,transparent 92%);mask-image:linear-gradient(to top,#000 30%,transparent 92%);
+    animation:floorMove 2.6s linear infinite}
+  @keyframes floorMove{from{background-position:0 0,0 0}to{background-position:0 0,0 162px}}
+  /* agulha girando (dial) atrás do vidro */
+  .dial{position:absolute;right:6%;top:9%;width:190px;height:190px;border-radius:50%;
+    border:1px solid rgba(255,255,255,.14);background:radial-gradient(circle,rgba(255,255,255,.05),transparent 65%)}
+  .dial::before{content:"";position:absolute;inset:12px;border-radius:50%;border:1px dashed rgba(255,255,255,.16)}
+  .needle{position:absolute;left:calc(50% - 1.5px);top:8%;width:3px;height:42%;border-radius:3px;
+    background:linear-gradient(#22c55e,transparent);transform-origin:50% 100%;
+    animation:spin 2.6s cubic-bezier(.6,.05,.3,1) infinite;box-shadow:0 0 14px rgba(34,197,94,.8)}
+  .dial::after{content:"";position:absolute;left:50%;top:50%;width:12px;height:12px;border-radius:50%;
+    background:#22c55e;transform:translate(-50%,-50%);box-shadow:0 0 16px rgba(34,197,94,.9)}
+  @keyframes spin{from{transform:rotate(0)}to{transform:rotate(360deg)}}
+  /* ---------- editor de vidro ---------- */
+  .glass{position:absolute;left:50%;top:50%;width:min(760px,92vw);transform:translate(-50%,-52%);
+    background:rgba(20,27,40,.55);border:1px solid rgba(255,255,255,.14);border-radius:20px;padding:18px 20px 20px;
+    backdrop-filter:blur(18px) saturate(1.4);-webkit-backdrop-filter:blur(18px) saturate(1.4);
+    box-shadow:0 30px 80px rgba(0,0,0,.55),inset 0 1px 0 rgba(255,255,255,.18);
+    animation:rise .55s cubic-bezier(.22,1,.36,1) both}
+  @keyframes rise{from{opacity:0;transform:translate(-50%,-44%) scale(.97)}to{opacity:1;transform:translate(-50%,-52%) scale(1)}}
+  .boom .glass{animation:boom .55s cubic-bezier(.5,0,.8,.4) both}
+  @keyframes boom{to{opacity:0;transform:translate(-50%,-52%) scale(1.13);filter:blur(10px)}}
+  .bar{display:flex;align-items:center;gap:8px;margin-bottom:14px}
+  .dot{width:11px;height:11px;border-radius:50%}
+  .bar b{margin-left:8px;font-size:14px;letter-spacing:.01em}
+  .bar span{color:#8b96a8;font-size:12px}
+  .preview{height:150px;border-radius:14px;border:1px solid rgba(255,255,255,.14);position:relative;overflow:hidden;
+    background:linear-gradient(120deg,rgba(77,107,254,.35),rgba(34,197,94,.28) 55%,rgba(255,255,255,.08))}
+  .preview::after{content:"▶";position:absolute;inset:0;display:grid;place-items:center;font-size:30px;color:rgba(255,255,255,.85);
+    text-shadow:0 4px 24px rgba(0,0,0,.5)}
+  .ruler{height:16px;margin:14px 0 6px;border-bottom:1px solid rgba(255,255,255,.14);
+    background:repeating-linear-gradient(90deg,rgba(255,255,255,.35) 0 1px,transparent 1px 48px)}
+  .track{display:flex;align-items:center;gap:8px;margin-top:7px}
+  .track label{width:26px;font-size:11px;color:#8b96a8;font-weight:700}
+  .lane{flex:1;display:flex;gap:6px;position:relative}
+  .clip{height:30px;border-radius:8px;border:1px solid rgba(255,255,255,.22);animation:clipIn .5s cubic-bezier(.22,1,.36,1) both}
+  @keyframes clipIn{from{opacity:0;transform:translateY(8px) scaleX(.92)}to{opacity:1;transform:none}}
+  .v2{background:linear-gradient(90deg,rgba(77,107,254,.75),rgba(77,107,254,.45))}
+  .v1{background:linear-gradient(90deg,rgba(34,197,94,.75),rgba(34,197,94,.42))}
+  .a1{height:22px;background:repeating-linear-gradient(90deg,rgba(251,191,36,.65) 0 3px,rgba(251,191,36,.18) 3px 7px)}
+  .playhead{position:absolute;top:-24px;bottom:-4px;width:2px;background:#22c55e;border-radius:2px;
+    box-shadow:0 0 12px rgba(34,197,94,.9);left:4%;transition:none}
+  .playhead::before{content:"";position:absolute;top:-7px;left:-5px;border:6px solid transparent;border-top:8px solid #22c55e}
+  .foot{display:flex;align-items:center;justify-content:space-between;margin-top:18px}
+  .foot small{color:#8b96a8;font-size:12px}
+  .enter{position:relative;background:#22c55e;color:#04140a;border:0;border-radius:12px;
+    padding:12px 24px;font-size:15px;font-weight:800;cursor:pointer;transition:transform .12s,box-shadow .25s}
+  .enter.hot{box-shadow:0 0 0 4px rgba(34,197,94,.28),0 10px 34px rgba(34,197,94,.45);transform:scale(1.04)}
+  .enter.press{transform:scale(.94)}
+  .enter .ripple{position:absolute;inset:0;border-radius:12px;border:2px solid #22c55e;animation:rip .6s ease-out both;pointer-events:none}
+  @keyframes rip{from{opacity:.9;transform:scale(1)}to{opacity:0;transform:scale(1.55)}}
+  /* mouse falso */
+  .cursor{position:absolute;left:0;top:0;width:26px;height:26px;pointer-events:none;z-index:5;
+    filter:drop-shadow(0 3px 8px rgba(0,0,0,.6));will-change:transform}
+  /* partículas da explosão */
+  .spark{position:absolute;width:7px;height:7px;border-radius:2px;pointer-events:none;z-index:6}
+  /* skip */
+  .skip{position:absolute;top:20px;right:22px;z-index:7;background:rgba(255,255,255,.07);color:#e8edf5;
+    border:1px solid rgba(255,255,255,.14);border-radius:999px;padding:9px 18px;font-size:13px;font-weight:600;cursor:pointer;
+    backdrop-filter:blur(10px)}
+  .skip:hover,.skip:focus-visible{background:rgba(255,255,255,.15);outline:2px solid #22c55e;outline-offset:2px}
+  .progress{position:absolute;left:0;bottom:0;height:3px;background:#22c55e;width:0;box-shadow:0 0 12px rgba(34,197,94,.8)}
+  @media (prefers-reduced-motion: reduce){
+    .floor,.needle,.clip,.glass{animation:none!important}
+    .appUnused{transition:none}
+  }

@@ -142,7 +142,7 @@ export function HomeScreen({ onOpen, onNew }: { onOpen: (id: string) => void; on
             </p>
             <p className="text-[10px] leading-tight text-zinc-500">{t("home.subtitle")}</p>
           </div>
-          <span className="ml-1 rounded border border[var(--gc-accent-40)] px-1.5 py-px font-mono text-[9px] font-semibold text-[var(--gc-accent)]">v{APP_VERSION}</span>
+          <span className="ml-1 rounded border border-[var(--gc-accent-40)] px-1.5 py-px font-mono text-[9px] font-semibold text-[var(--gc-accent)]">v{APP_VERSION}</span>
           <div className="ml-auto flex items-center gap-1.5">
             <a
               href="https://github.com/lucasgabrieldevgg/galaxycut"
@@ -188,7 +188,7 @@ export function HomeScreen({ onOpen, onNew }: { onOpen: (id: string) => void; on
 
           {/* no navegador: um convite pro app (legendas com IA + saves em disco) */}
           {!inApp && (
-            <div style={{ "--gc-delay": "260ms" } as CSSProperties} className="gc-rise mt-6 flex max-w-md flex-col items-center gap-2 rounded-2xl border border[var(--gc-accent-25)] bg-[#0c1017]/80 px-5 py-4 text-center sm:flex-row sm:text-left">
+            <div style={{ "--gc-delay": "260ms" } as CSSProperties} className="gc-rise mt-6 flex max-w-md flex-col items-center gap-2 rounded-2xl border border-[var(--gc-accent-25)] bg-[#0c1017]/80 px-5 py-4 text-center sm:flex-row sm:text-left">
               <MonitorDown className="h-8 w-8 shrink-0 text-[var(--gc-accent)]" />
               <div className="min-w-0 flex-1">
                 <p className="text-[13px] font-semibold text-zinc-200">{t("home.downloadApp")}</p>
@@ -221,7 +221,7 @@ export function HomeScreen({ onOpen, onNew }: { onOpen: (id: string) => void; on
               <div
                 key={c.id}
                 style={{ "--gc-delay": `${Math.min(i, 8) * 45}ms` } as CSSProperties}
-                className="gc-rise group relative flex cursor-pointer flex-col overflow-hidden rounded-xl border border-[#1c2430] bg-[#0c1017] transition duration-200 hover:-translate-y-0.5 hover:border[var(--gc-accent-40)] hover:shadow-[0_8px_28px_var(--gc-accent-10)]"
+                className="gc-rise group relative flex cursor-pointer flex-col overflow-hidden rounded-xl border border-[#1c2430] bg-[#0c1017] transition duration-200 hover:-translate-y-0.5 hover:border-[var(--gc-accent-40)] hover:shadow-[0_8px_28px_var(--gc-accent-10)]"
                 onClick={(e) => {
                   if (editingId === c.id) return; // renomeando: clique no card não abre
                   if (e.detail === 0) return; // ativação por teclado/a11y (Enter) não abre a edição
@@ -269,7 +269,7 @@ export function HomeScreen({ onOpen, onNew }: { onOpen: (id: string) => void; on
                           className="h-7 border-[#2a3546] bg-[#0e1320] px-2 text-xs text-zinc-200"
                           maxLength={60}
                         />
-                        <button onClick={commitRename} className="rounded p-1 text-[var(--gc-accent)] hover:bg[var(--gc-accent-10)]" aria-label="Salvar nome">
+                        <button onClick={commitRename} className="rounded p-1 text-[var(--gc-accent)] hover:bg-[var(--gc-accent-10)]" aria-label="Salvar nome">
                           <Check className="h-3.5 w-3.5" />
                         </button>
                         <button onClick={() => setEditingId(null)} className="rounded p-1 text-zinc-500 hover:bg-[#1c2430]" aria-label="Cancelar">
@@ -327,7 +327,7 @@ export function HomeScreen({ onOpen, onNew }: { onOpen: (id: string) => void; on
           {inApp && (
             <button
               onClick={() => void manualCheck()}
-              className="flex items-center gap-1.5 rounded-lg border border-[#232d3d] bg-[#0c1017] px-3 py-1.5 text-[11px] text-zinc-400 transition hover:border[var(--gc-accent-40)] hover:text-[var(--gc-accent)]"
+              className="flex items-center gap-1.5 rounded-lg border border-[#232d3d] bg-[#0c1017] px-3 py-1.5 text-[11px] text-zinc-400 transition hover:border-[var(--gc-accent-40)] hover:text-[var(--gc-accent)]"
             >
               <svg className={`h-3.5 w-3.5 ${checking ? "animate-spin" : ""}`} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
                 <path d="M21 12a9 9 0 1 1-3-6.7L21 8" />

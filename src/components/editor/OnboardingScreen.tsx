@@ -113,7 +113,7 @@ export function OnboardingScreen({ onDone }: { onDone: () => void }) {
                   key={l.id}
                   onClick={() => setLang(l.id)}
                   className={`flex flex-col items-center gap-1.5 gc-choice rounded-xl border p-3 ${
-                    lang === l.id ? "border-[var(--gc-accent)] bg[var(--gc-accent-10)]" : "border-[#2a3546] hover:border-[#3a4759]"
+                    lang === l.id ? "border-[var(--gc-accent)] bg-[var(--gc-accent-10)]" : "border-[#2a3546] hover:border-[#3a4759]"
                   }`}
                 >
                   <span className="text-2xl leading-none">{l.flag}</span>
@@ -152,7 +152,7 @@ export function OnboardingScreen({ onDone }: { onDone: () => void }) {
             {/* amostra do que a cor muda */}
             <div className="mt-2 flex items-center justify-center gap-2 rounded-xl border border-[#232d3d] bg-[#0c1017] p-3">
               <Button size="sm" className="bg-[var(--gc-accent)] font-bold text-black hover:bg-[var(--gc-accent-hover)]">Aa</Button>
-              <span className="rounded-full border border[var(--gc-accent-40)] px-3 py-1 text-[11px] text-[var(--gc-accent)]">timeline</span>
+              <span className="rounded-full border border-[var(--gc-accent-40)] px-3 py-1 text-[11px] text-[var(--gc-accent)]">timeline</span>
               <span className="h-6 w-6 rounded-full border-2 border-[var(--gc-accent)]" />
             </div>
           </div>
@@ -179,7 +179,7 @@ export function OnboardingScreen({ onDone }: { onDone: () => void }) {
                     disabled={!!downloading}
                     onClick={() => setPick((p) => ({ ...p, [id]: !p[id] }))}
                     className={`flex w-full items-center gap-3 gc-choice rounded-xl border p-3 text-left ${
-                      pick[id] ? "border-[var(--gc-accent)] bg[var(--gc-accent-10)]" : "border-[#2a3546] hover:border-[#3a4759]"
+                      pick[id] ? "border-[var(--gc-accent)] bg-[var(--gc-accent-10)]" : "border-[#2a3546] hover:border-[#3a4759]"
                     } ${done ? "opacity-60" : ""}`}
                   >
                     <span
@@ -201,7 +201,7 @@ export function OnboardingScreen({ onDone }: { onDone: () => void }) {
               })}
             </div>
             {downloading && (
-              <div className="space-y-2 rounded-xl border border[var(--gc-accent-30)] bg[var(--gc-accent-5)] p-3">
+              <div className="space-y-2 rounded-xl border border-[var(--gc-accent-30)] bg-[var(--gc-accent-5)] p-3">
                 <div className="flex items-center justify-between text-xs">
                   <span className="flex items-center gap-1.5 text-zinc-300">
                     <Download className="h-3.5 w-3.5 text-[var(--gc-accent)]" /> {t("ob.downloading", { name: modelLabel(downloading) })}
@@ -217,7 +217,7 @@ export function OnboardingScreen({ onDone }: { onDone: () => void }) {
         {/* ---- passo final: tudo pronto ---- */}
         {step === totalSteps && (
           <div className="gc-panel-in flex flex-1 flex-col items-center justify-center gap-4 py-10 text-center">
-            <div className="gc-pop-in flex h-20 w-20 items-center justify-center rounded-full border border[var(--gc-accent-40)] bg[var(--gc-accent-10)]">
+            <div className="gc-pop-in flex h-20 w-20 items-center justify-center rounded-full border border-[var(--gc-accent-40)] bg-[var(--gc-accent-10)]">
               <PartyPopper className="h-9 w-9 text-[var(--gc-accent)]" />
             </div>
             <h2 className="text-2xl font-bold text-zinc-100">{t("ob.ready")}</h2>
