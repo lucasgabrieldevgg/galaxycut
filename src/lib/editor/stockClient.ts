@@ -668,13 +668,8 @@ async function pexelsVideos(q: string, page: number, key: string): Promise<Stock
     .filter((x: StockItem) => !!x.url && !!x.thumb);
 }
 
-async function pixabayImages(q: string, page: number, key: string): Promise<StockItem[]> {
-  const r = await fetchT(
-    `https://pixabay.com/api/?key=${encodeURIComponent(key)}&q=${encodeURIComponent(q)}&image_type=all&per_page=20&page=${page}&safesearch=true`
-  );
-  if (!r.ok) throw new Error(`HTTP ${r.status}`);
-  const data = await r.json();
-  return (data.hits ?? []).map((h: Record<string, any>): StockItem => ({
+function mapPixabayImages(hits: Record<string, any>[]): StockItem[] {
+  return (hits ?? []).map((h: Record<string, any>): StockItem => ({
     id: `pb-${h.id}`,
     title: String(h.tags ?? "Imagem").slice(0, 80),
     thumb: h.webformatURL ?? "",
@@ -687,13 +682,8 @@ async function pixabayImages(q: string, page: number, key: string): Promise<Stoc
   }));
 }
 
-async function pixabayVideos(q: string, page: number, key: string): Promise<StockItem[]> {
-  const r = await fetchT(
-    `https://pixabay.com/api/videos/?key=${encodeURIComponent(key)}&q=${encodeURIComponent(q)}&per_page=20&page=${page}&safesearch=true`
-  );
-  if (!r.ok) throw new Error(`HTTP ${r.status}`);
-  const data = await r.json();
-  return (data.hits ?? []).map((h: Record<string, any>): StockItem => ({
+function mapPixabayVideos(hits: Record<string, any>[]): StockItem[] {
+  return (hits ?? []).map((h: Record<string, any>): StockItem => ({
     id: `pbv-${h.id}`,
     title: String(h.tags ?? "Vídeo").slice(0, 80),
     thumb: h.picture_id ? `https://i.vimeocdn.com/video/${h.picture_id}_640x360.jpg` : "",
@@ -705,6 +695,28 @@ async function pixabayVideos(q: string, page: number, key: string): Promise<Stoc
     duration: h.duration,
     creator: h.user,
   })).filter((x: StockItem) => !!x.url);
+}
+
+
+/** Pixabay OPT-IN: com chave própria da pessoa vai direto (cota dela);
+ *  sem chave, vai pelo proxy do app (/api/pixabay — chave só no servidor,
+ *  cache 24h, limite por IP). Proxy sem chave configurada degrada com
+ *  erro nomeado pra UI avisar, sem derrubar as outras fontes. */
+async function pixabaySearch(type: "image" | "video", q: string, page: number, ownKey?: string): Promise<StockItem[]> {
+  if (ownKey) {
+    const url =
+      type === "video"
+        ? `https://pixabay.com/api/videos/?key=${encodeURIComponent(ownKey)}&q=${encodeURIComponent(q)}&per_page=20&page=${page}&safesearch=true`
+        : `https://pixabay.com/api/?key=${encodeURIComponent(ownKey)}&q=${encodeURIComponent(q)}&image_type=all&per_page=20&page=${page}&safesearch=true`;
+    const r = await fetchT(url);
+    if (!r.ok) throw new Error(`HTTP ${r.status}`);
+    const data = await r.json();
+    return type === "video" ? mapPixabayVideos(data.hits ?? []) : mapPixabayImages(data.hits ?? []);
+  }
+  const r = await fetchT(`/api/pixabay?type=${type}&q=${encodeURIComponent(q)}&page=${page}`);
+  const data = await r.json().catch(() => null);
+  if (!r.ok || !data?.ok) throw new Error(data?.error ?? `HTTP ${r.status}`);
+  return type === "video" ? mapPixabayVideos(data.hits ?? []) : mapPixabayImages(data.hits ?? []);
 }
 
 // ---------- busca principal ----------
@@ -719,6 +731,9 @@ export interface StockSearchParams {
   genre?: string;
   pexelsKey?: string;
   pixabayKey?: string;
+  /** Pixabay é OPT-IN (desmarcado por padrão): só entra na busca depois que
+   *  a pessoa marca, lê o aviso de limite e confirma. */
+  pixabayOptIn?: boolean;
   /** v9.4: chave opcional do Openverse (aumenta o limite de taxa — sem chave
    *  o anônimo vive batendo em 429/timeout; gratuita em openverse.org) */
   openverseKey?: string;
@@ -946,6 +961,8 @@ export interface StockSourceStatus {
   name: string;
   ok: boolean;
   n: number;
+  /** motivo nomeado da falha (ex.: pixabay_not_configured, rate_limited) */
+  note?: string;
 }
 
 export async function searchStock(
@@ -980,14 +997,14 @@ export async function searchStock(
   const jobs: Promise<void>[] = [];
   // v9.4: saúde por fonte — quem caiu fica VISÍVEL na UI (antes o erro era
   // engolido em silêncio e parecia que "não existiam resultados")
-  const sources: { name: string; ok: boolean; n: number }[] = [];
+  const sources: StockSourceStatus[] = [];
   const run = async (name: string, fn: () => Promise<StockItem[]>) => {
     try {
       const items = await fn();
       push(items);
       sources.push({ name, ok: true, n: items.length });
-    } catch {
-      sources.push({ name, ok: false, n: 0 });
+    } catch (err) {
+      sources.push({ name, ok: false, n: 0, note: err instanceof Error ? err.message : undefined });
       /* fonte caiu — as outras respondem */
     }
   };
@@ -1007,12 +1024,12 @@ export async function searchStock(
     jobs.push(run("Art Institute", () => aicImages(en ?? q, page)));
     jobs.push(run("NASA", () => nasaImages(en ?? q, page)));
     if (params.pexelsKey) jobs.push(run("Pexels Fotos", () => pexelsPhotos(en ?? q, page, params.pexelsKey!)));
-    if (params.pixabayKey) jobs.push(run("Pixabay", () => pixabayImages(en ?? q, page, params.pixabayKey!)));
+    if (params.pixabayOptIn) jobs.push(run("Pixabay", () => pixabaySearch("image", en ?? q, page, params.pixabayKey)));
   } else if (type === "video") {
     jobs.push(run("Wikimedia", () => commonsSearch(en ?? q, "video", page)));
     if (en) jobs.push(run("Wikimedia (PT)", () => commonsSearch(q, "video", page)));
     if (params.pexelsKey) jobs.push(run("Pexels", () => pexelsVideos(en ?? q, page, params.pexelsKey!)));
-    if (params.pixabayKey) jobs.push(run("Pixabay", () => pixabayVideos(en ?? q, page, params.pixabayKey!)));
+    if (params.pixabayOptIn) jobs.push(run("Pixabay", () => pixabaySearch("video", en ?? q, page, params.pixabayKey)));
     jobs.push(run("NASA", () => nasaVideos(en ?? q, page)));
     if (dur === "any") jobs.push(run("Internet Archive", () => iaVideos(en ?? q, page))); // IA não tem duração na busca
   } else if (type === "music") {

@@ -38,6 +38,10 @@ import {
   ShortsVibe,
 } from "@/lib/editor/shortsAudio";
 import { StockPreviewModal } from "./StockPreviewModal";
+import {
+  AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
+  AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { toast } from "sonner";
 
 type StockType = "image" | "video" | "music" | "sfx" | "sticker";
@@ -156,6 +160,10 @@ export function StockSearch() {
   const [loadingMore, setLoadingMore] = useState(false);
 
   // Modal de Prévia Grande
+  // Pixabay OPT-IN: desmarcado por padrão; marcar abre o aviso de limite,
+  // OK ativa (persistido) e já busca incluindo a fonte.
+  const pixabayOptIn = useSettings((s) => s.pixabayOptIn);
+  const [pixabayAsk, setPixabayAsk] = useState(false);
   const [previewItem, setPreviewItem] = useState<StockItem | null>(null);
   const [previewOpen, setPreviewOpen] = useState(false);
 
@@ -202,11 +210,15 @@ export function StockSearch() {
         ...(dur === "custom" ? { dmin: Math.max(0, Math.min(cmin, cmax)), dmax: Math.max(1, Math.max(cmin, cmax)) } : {}),
         pexelsKey: keys.pexels || undefined,
         pixabayKey: keys.pixabay || undefined,
+        pixabayOptIn: useSettings.getState().pixabayOptIn,
         openverseKey: keys.openverse || undefined,
       });
       if (seq !== searchSeqRef.current) return;
       setItems(results);
       setSources(st ?? null);
+      const pb = st?.find((x) => x.name === "Pixabay" && !x.ok);
+      if (pb?.note === "pixabay_not_configured") toast.info(t("ss.pixabayUnavailable"));
+      else if (pb?.note === "rate_limited") toast.info(t("ss.pixabayRate"));
       setPage(1);
       setHasMore(results.length >= 20);
       if (tr && tr !== query) setTranslated(tr);
@@ -238,6 +250,7 @@ export function StockSearch() {
         ...(searchDur === "custom" ? { dmin: Math.max(0, Math.min(cmin, cmax)), dmax: Math.max(1, Math.max(cmin, cmax)) } : {}),
         pexelsKey: keys.pexels || undefined,
         pixabayKey: keys.pixabay || undefined,
+        pixabayOptIn: useSettings.getState().pixabayOptIn,
       });
       if (seq !== searchSeqRef.current) return;
       setItems(results);
@@ -274,6 +287,7 @@ export function StockSearch() {
         ...(dur === "custom" ? { dmin: Math.max(0, Math.min(cmin, cmax)), dmax: Math.max(1, Math.max(cmin, cmax)) } : {}),
         pexelsKey: keys.pexels || undefined,
         pixabayKey: keys.pixabay || undefined,
+        pixabayOptIn: useSettings.getState().pixabayOptIn,
         openverseKey: keys.openverse || undefined,
       });
       if (seq !== searchSeqRef.current) return;
@@ -552,6 +566,44 @@ export function StockSearch() {
         </div>
       </div>
 
+      {(type === "image" || type === "video") && !onlyFavorites && (
+        <label className="flex shrink-0 cursor-pointer items-center gap-2 border-b border-[#1c2430] bg-[#0f141d] px-2.5 py-1.5">
+          <input
+            type="checkbox"
+            checked={pixabayOptIn}
+            onChange={(e) => {
+              if (e.target.checked) setPixabayAsk(true);
+              else useSettings.getState().set({ pixabayOptIn: false });
+            }}
+            className="h-3.5 w-3.5 shrink-0 accent-emerald-500"
+          />
+          <span className="text-[11px] text-zinc-300">{t("ss.pixabayInclude")}</span>
+        </label>
+      )}
+      <AlertDialog open={pixabayAsk} onOpenChange={setPixabayAsk}>
+        <AlertDialogContent className="border-[#232d3d] bg-[#121722] text-zinc-200">
+          <AlertDialogHeader>
+            <AlertDialogTitle>{t("ss.pixabayTitle")}</AlertDialogTitle>
+            <AlertDialogDescription className="text-zinc-400">{t("ss.pixabayDesc")}</AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel className="border-[#2a3546] bg-transparent text-zinc-300 hover:bg-[#1a2231] hover:text-white">
+              {t("ss.pixabayCancel")}
+            </AlertDialogCancel>
+            <AlertDialogAction
+              className="bg-emerald-500 font-semibold text-black hover:bg-emerald-400"
+              onClick={() => {
+                useSettings.getState().set({ pixabayOptIn: true });
+                setPixabayAsk(false);
+                searchedRef.current = true;
+                void search();
+              }}
+            >
+              {t("ss.pixabayOk")}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
       {/* ==================== ÁREA DE CONTEÚDO ROLÁVEL (100% VISÍVEL) ==================== */}
       <div className="min-h-0 flex-1 overflow-y-auto p-2 timeline-scroll space-y-2">
         {/* v9.4: a sub-aba "Figurinhas (PNG)" foi REMOVIDA (duplicava a aba

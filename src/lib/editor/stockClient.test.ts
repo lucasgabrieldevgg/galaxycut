@@ -1,8 +1,8 @@
 // Testes do escolhedor de arquivo do Internet Archive (v9.2).
 // O bug histórico: pegávamos o MAIOR arquivo (o original 4K de 3h) — o preview
 // engasgava ("uma cena por minuto"). A regra agora é derivado LEVE primeiro.
-import { describe, expect, it } from "vitest";
-import { pickIaFile, pickNasaVideoFile, type IaFile } from "./stockClient";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { pickIaFile, pickNasaVideoFile, searchStock, type IaFile } from "./stockClient";
 
 /** item típico: original 4K gigante + derivados h.264 do IA + sample trailer */
 const BIG_ITEM: IaFile[] = [
@@ -92,5 +92,48 @@ describe("pickNasaVideoFile", () => {
     expect(pickNasaVideoFile(["https://x/a~orig.mp4"])).toContain("~orig.mp4");
     expect(pickNasaVideoFile(["https://x/a.jpg", "https://x/b.srt"])).toBeNull();
     expect(pickNasaVideoFile([])).toBeNull();
+  });
+});
+
+describe("Pixabay opt-in (proxy do app)", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  function mockFetch(pixabay: { status: number; body: unknown }) {
+    const urls: string[] = [];
+    vi.stubGlobal("fetch", async (url: string) => {
+      urls.push(String(url));
+      if (String(url).startsWith("/api/pixabay")) {
+        return { ok: pixabay.status < 300, status: pixabay.status, json: async () => pixabay.body };
+      }
+      // outras fontes: resposta vazia genérica (cada uma degrada sozinha)
+      return { ok: true, status: 200, json: async () => ({ results: [], hits: [], objectIDs: [], data: [], query: { pages: {} }, collection: { items: [] } }) };
+    });
+    return urls;
+  }
+
+  it("desmarcado (padrão): Pixabay nem é chamado", async () => {
+    const urls = mockFetch({ status: 200, body: { ok: true, hits: [] } });
+    const { sources } = await searchStock({ q: "galaxy", type: "image" });
+    expect(urls.some((u) => u.includes("pixabay"))).toBe(false);
+    expect(sources.some((x) => x.name === "Pixabay")).toBe(false);
+  });
+
+  it("marcado: busca pelo proxy /api/pixabay e mapeia os hits", async () => {
+    const urls = mockFetch({
+      status: 200,
+      body: { ok: true, hits: [{ id: 7, tags: "galaxy stars", webformatURL: "https://cdn/pb7.jpg", largeImageURL: "https://cdn/pb7-big.jpg", imageWidth: 1920, imageHeight: 1080, user: "ana" }] },
+    });
+    const { results, sources } = await searchStock({ q: "galaxy", type: "image", pixabayOptIn: true });
+    expect(urls.some((u) => u.startsWith("/api/pixabay?type=image"))).toBe(true);
+    expect(results.some((r) => r.provider === "Pixabay" && r.url.includes("pb7-big"))).toBe(true);
+    expect(sources.find((x) => x.name === "Pixabay")?.ok).toBe(true);
+  });
+
+  it("sem chave no servidor: degrada com note pixabay_not_configured, busca segue", async () => {
+    mockFetch({ status: 503, body: { ok: false, error: "pixabay_not_configured" } });
+    const { sources } = await searchStock({ q: "galaxy", type: "video", pixabayOptIn: true });
+    const pb = sources.find((x) => x.name === "Pixabay");
+    expect(pb?.ok).toBe(false);
+    expect(pb?.note).toBe("pixabay_not_configured");
   });
 });

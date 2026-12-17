@@ -33,6 +33,9 @@ export interface AppSettings {
   captionPos: { x: number; y: number }; // posição global das legendas (-1..1)
   whisperModel: "tiny" | "base" | "small" | "medium";
   keys: { pexels: string; pixabay: string; openverse: string };
+  /** Pixabay via proxy do app: OPT-IN — desmarcado por padrão; a pessoa
+   *  marca, lê o aviso (limite compartilhado) e confirma pra ativar. */
+  pixabayOptIn: boolean;
   /** verificador de atualização automático (mostra changelog quando sai versão nova) */
   autoUpdateCheck: boolean;
   /** autosave em DISCO (app de desktop): intervalo em minutos (0 = desligado) */
@@ -82,6 +85,7 @@ function load(): Partial<AppSettings> {
       shortsKit: parsed.shortsKit ?? { musicId: null, poseIds: [], backgroundId: null },
       guidedShortDone: parsed.guidedShortDone ?? false,
       marqueeMode: parsed.marqueeMode ?? "mouse",
+      pixabayOptIn: parsed.pixabayOptIn ?? false,
     };
   } catch {
     return {};
@@ -111,6 +115,7 @@ function persist(s: AppSettings) {
         shortsKit: s.shortsKit,
         guidedShortDone: s.guidedShortDone,
         marqueeMode: s.marqueeMode,
+        pixabayOptIn: s.pixabayOptIn,
       })
     );
   } catch {
@@ -139,6 +144,7 @@ export const useSettings = create<AppSettings>((set, get) => ({
   shortsKit: { musicId: null, poseIds: [], backgroundId: null },
   guidedShortDone: false,
   marqueeMode: "mouse",
+  pixabayOptIn: false,
   ...boot,
   set: (patch) => {
     set(patch as AppSettings);
