@@ -134,7 +134,7 @@ jobs:
             version: data.version,
             date: new Date().toISOString(),
             notes: entry.items || ['New version available.'],
-            url: 'https://github.com/lucasgabrieldevgg/galaxycut/releases/tag/' + process.env.TAG,
+            url: 'https://github.com/lucsdevgg/galaxycut/releases/tag/' + process.env.TAG,
             files: { linux: appImage, windows: winExe }
           };
           fs.writeFileSync('dist/latest.json', JSON.stringify(out, null, 2));
