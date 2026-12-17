@@ -18,7 +18,7 @@ const GalaxyCutApp = dynamic(() => import("@/components/editor/GalaxyCutApp").th
 });
 
 export default function Page() {
-  // Intro v2 repete em TODA entrada (pedido do Lucas); Skip/Esc saem na
+  // Intro v3 repete em TODA entrada (pedido do Lucas); Skip/Esc saem na
   // hora e o app carrega por baixo, direto na tela do app — sem menu de
   // idioma depois da intro (o app já tem a tela de idioma).
   const [introDone, setIntroDone] = useState(false);

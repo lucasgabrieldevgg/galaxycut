@@ -1,16 +1,19 @@
 "use client";
 /**
- * GalaxyIntro v2 — abertura do GalaxyCut manual (pedido do Lucas, 17/12/2026).
+ * GalaxyIntro v3 — abertura do GalaxyCut manual (pedido do Lucas, 17/12/2026).
  * Coreografia (~3,6 s, relógio-mestre único, repete em TODA entrada):
  *   0.00–0.65  editor de vidro RETO, clipes entram, mouse clica no play (som)
- *   0.65–1.55  timeline INCLINA em perspectiva 3D (fundo longe)
- *   1.30–2.35  clipe herói + playhead viajam até o fundo, acelerando
- *   2.35       EXPLODE lá no fundo (anel + 150 partículas com profundidade)
+ *   0.65–1.55  timeline INCLINA na HORIZONTAL (rotateY 42°): esquerda
+ *              perto, lado DIREITO recua pro fundo
+ *   1.30–2.35  clipe herói + playhead viajam esquerda→direita até o fundo
+ *   2.35       EXPLODE lá no fundo, à direita (anel + 150 partículas)
  *   2.35–3.25  explosão VEM até a tela (partículas z→câmera + clarão + whoosh)
  *   3.00–3.60  app revelado através do clarão, direto na tela do app
  *              (sem menu de idioma depois — o app já tem a tela de idioma).
  * Skip/Esc/Enter/Espaço saem na hora. Reduced-motion: estático curto, sem som.
- * Som só aqui; AudioContext fechado ao sair. Sem gesto pode ficar mudo.
+ * Clique do play: som REAL de mouse ("left mouse click" por Gee-Jay,
+ * CC0 — freesound.org/people/Gee-Jay/sounds/172503), embutido em MP3.
+ * Som só aqui. Sem gesto o navegador pode bloquear (mudo aceitável).
  */
 import { useEffect, useRef, useState } from "react";
 import styles from "./GalaxyIntro.module.css";
@@ -29,23 +32,12 @@ function audioCtx() {
   const AC = window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
   return AC ? new AC() : null;
 }
+const CLICK_MP3 = "data:audio/mpeg;base64,SUQzBAAAAAAAI1RTU0UAAAAPAAADTGF2ZjYyLjEyLjEwMgAAAAAAAAAAAAAA//tQwAAAAAAAAAAAAAAAAAAAAAAASW5mbwAAAA8AAAAQAAAN3wAdHR0dHR0tLS0tLS08PDw8PDxLS0tLS0taWlpaWlpaaWlpaWlpeHh4eHh4h4eHh4eHlpaWlpaWlqWlpaWlpbS0tLS0tMPDw8PDw9LS0tLS0tLh4eHh4eHw8PDw8PD///////8AAAAATGF2YzYyLjI4AAAAAAAAAAAAAAAAJAS/AAAAAAAADd/8Y/IVAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAP/7UMQAAAjQ1SUEBHHBl5roPp5gAAEAxQAIwUGnpx6UWe7v/8m9fyU3/8lGv/jYFzG8Y+MbjpY3HdA4uQAGB856BOH1uzh+D4WDBQEIYKYgdxOXP/ZNWu1vLvkEV5ZTeIR7doFIvY/zBNs0FQ1k/UbYwpxOMlVMyJwHAb2MJrrvd9sb3CBhCP/D+Ha3L99o/9v2l9TvXLu9sn23v8/dP//Lu7ubKjGQxfh8HHMRdQEN4ZB99Ehu6Qgtb84GCYISHr1KaGZUZEV4dVdn/zbaQQL/+1LEBwAMUWeN+PKQEWwr6/eeIAJBQPZKBuNCO3p5277h0ZMQai8WODOLkCeNLKAauwsJYFKquNH7qBFPubQjOTe5usrEap7PYc6Jpoex8+IGOwec1//2+d//N/9hcjEW/9xgsURFMSDWr/VG4q2QCST0wj1kPKCmxNyZywULsin68zwwIdLkcz2ckoVrBRJnDEKWrVQxiKy/6E9r+yurcsz83elQpHcpTHUpjPqXnZd/b6f9PrRZSvkzKuolivbXdrAOika6mGV2fbZEIpEjUP/7UsQGAAukzVXnmE0BcR6o8PCO4Ngik4RbSp15HnkoW08aghIcIalnzWarW8yUTmEBMf3LueglhZmV38rmu26ICNS29HVvTqYgo+eYGxGi4uSkSJk62b0+p8LewyWQA3TqqGsdCYX8jlz/gAF4eJ+HkLqhR2ubI0si6PJrnUkdK5jM1IrnR5C/1iDWDSetJLuSMigANTr7MkpMNWq2mFFzj9Rx+5n1UV8MfIQWZFH4yxIuuWSAhYKKUwsVyqcs32ylFSJKU1hCRRokAAFBJJQx//tSxAcAC6DPReYYbkGKlCk89IjgBZaKi2cDy6mVk7gOFEOxkXFLmkAocRXfJxzVBPrvLGPT//PpqXJlDlM7eeXc7ZmcXMOYQ2KwVc4GocEomaQY7WzDdKETYRTTZu0dwv2aKyVpZWZRSSJIEJDivJSQ0dKNOVIiYuIAfAEMkQVPGGVVVQQyaXsfESKBQZ10O4g07uiMz8777JqWUYObMjjYeSpeYfcAQoyoWNUmWBcosWKV/oMztY+1BkXCTAuwnUKOKlicenyIUzZTRyRIgEf/+1LEBQALaKFP57BnQXwNarz0mSD4L4cwrEOMFGn8RX7oa6pglaGC39ZjZgoMevJLnTF25f5n6y6+mUhsf/Yeg1A6bc97zRpx+PCAYFQwID7hr+iw4mLfl3ttxoriHczRTFl1mmIeZuWZ2aHrEgSjFPBqHyxnaMY01MQ8uJiAbEo+1ydPMA9NCUQSZKmbt2QCisJ2X/t7GFGCJmRAzhlimgwUNAoEHXpY6kvZqggM9Lb6X5fZNWQbS4vSKKrNVrcUOKSTeqpIOHVTZV/1AEYtCf/7UsQFgAvQbVPUxAABcyfu9xhQApEvjJgfhwP5iRlMRZOFkQnlQeEACRpRn1TDOSoMxRYMSOUcbCCiuCNBMo80QEz1EhZDGGAAkD6WVqtQs8KHHtIZ9C4ZVjVOq2xyFdqkfVPXOQPYrbbW2WzSW3auRsNgAgA7sRmiI2uDuqx72qLXopMFuJoQOsHGKilEziCs6mcWEBRmOMjzIExU5XY56NVkyuRzEZfSjP9PV7detu/F0IB3If///8mQjHeL//+pxzHGKttbrtdttJaBGCQQ//tSxAWAC8VZg7jDgBlurGv3mHACCASG07h66xiLC+60wyLXT5c4+WGphcuo1BcNgjEUwdEtB1iSYwqVMF7t/6McpMvzZv/jUkT6o/+NhUNyADlO6PX/+v9zj////oK1PLIzog8a7gTNNXZXJI0AQXgyADEkjaDcxKgQj6sKYkgZUPYwUFYsKnDUdHDWjyHgaEo6dZXQvOvVjVNT/nP6Uumk7/6HuhzoplDnYolmGppGb/9aK3/////e5qsrruS1dSgatrbbX7bbKwCCIYZlBlf/+1LEBoALXVlPphhHyXCqKjzzFaA/VIPDCMi5LCyZkN5HGE0YyqXCAGbVDLmcuyKpl2avOb/RZdX/+GQK8gCCskCFqokYCAhnC05W9W9//T/9L/miy1DBLAbtxXty7dfe/frzEVVQ6z7tAEmSkiSUl3OtzWCws6MRCEo1+zFB0AxhrHOzjMRe7gszWEbc30aPZ9TfUyaGX7F//lZ1K0taXRiDA0Oiv9utprt///r2/0cVAkyHbSIRVmRZR1NdjVd3iKeEa7agkx6Kgeg/SxuJy//7UsQJAAqEa0/njFCBXZwodMGKaCJ1CmpOnUtr1sMr17LYMjlePK8TkK3dXa9YIHo2LJKECqRCkIs+2hr1j2KAIQJb/az/6/SxiTZZKBmFyJaCA1VZJpbl1+jVbZBCKxVLXmQSmA1k2BX7ZfjPScf5flt6IWH8KWnlCpFN7eXlCP3U5emZe7JfJrDn77EKYiK/56IwYOM+uhlsKcjV/71PjyzyMHEix5SnhQVfUVqWu3e22ywgAD0AYfzFolHRkOfDgEsiUk5yRxKyMEkvMyxK//tSxBEACfCPNaYYxgE2kmPkkIzYyM1cmkZ9d5ltmSJHfTU+VNGolHEtNOnQqCoT+HSRElxgM/JcqCv//2p/1gr54AAF+qlAlCZ1AXPsWTKUFNtESLi/d8Qult4maHvbh3P+t+fE7uWLAAmGBxAqSek8YHCk4sc2CKhgPgi5owPggKuJlECM9/8z6t9rNaP2VQE3KoAKio0ShMQ6SMxn1yDmK/4k2zKuX0hwaC0mRpu6ghGp93s7ykKqoxPqtLrbKY9H0R9jELNNIaUQQFO23U7/+1LEIAIKWU8cxIyrwSwdI4jwjShkRm6k0qnsv2k/oPf8VUz1C/h66pASZqMJVvtwJosNTojEK4zaX2+3YFFOyj5Me4PdI+jTXZjzJlp2ScYy2YJwyPfm6H2u6U1S/ME490AXr6pv6qRopS/Kp2uvo+uhqZAIw1U6PlpUpK4dgXKmsW9O9/KSTlvyghFsfy9ulWCCaRPXeMz62w3YuVmebx6pJRE6wQGA6XETmWvxBsSx5E4yy3a3W6myS8ZFoubsFdcae0HZlQBEB1O2lhTOVv/7UsQvAgpUoxpHjMXBLxmjmMCNKDsM7ajNDGJLCxP7wYW6l5uXmCCgYBpRZRwext63mU+2+WdykOxpkbg+FRMpcXJomnlq2LudW3/1/J4AOqt6UV1KKlm9xxtoBuK8Twn4VKiWVBDltuUKlHjPSY++e9isKpijN/6lRRD6n8h8IkCndPkV9lVqSV0hdNSCAFAKC4fcsXC4hRTS10teEq/+gr/vdrFUBZVWQP8Xx1okykcfWAhay9DDnY+dNbYt7kcrudiu0uUrFdztypRWV0Jo//tSxD2ACfDJI0ewYkE7GuPk9IiI97EBH19nZ0CWKF7lcQYQeSFA4TCb6zkdvve//3ftQOjVN+VqAcWr6mgAqEDh7SN7CwaVcVGxjy65TqI1K6SO798SzOiUUrImVaLZKSc+pNC+65DerHEJHhspb7T7QQlYCp4MNJDFCQgQ3f+z+V9v2i0qtetQNwzTjLizQGNOgiol+09g7tronnDvqZGliuCiJKhJqDXPn9tnmbuWf+rh1IipdX6iyoxo+KIYLsCLGiwjFR5ICOnjoG6tHfT/+1LETAAJfO8hJYhzgUsapCTzDOB6/jNk1yNdCOrqoJgmoQGdCT60sNJZm8aC3cJm7EctPzuh7mdil5+cZAhM3g42jX+Fu0NVVe9IjhdqhyzyiMuZZH57yOUP8MHSj3G0mEW6e3Sv/JZxiXaQQAC/qkAICOZFsSE3MF71ljNtpTUF5tk8zw4jmcxRPIpujIZHkU3lLaAYQvI/MwmJQdekUaPzzKcdgbBRUGUAmC6Jwg9NTzxT0tR+u+7rY/BZxHUqAAkJmGVAsA59aJVgwoRAZf/7UsRagAoRARzHsGDBTppjpMSMWJ2sNCIqrW52RUeJeWRFFhJ/LFn/56GhDZUlhKIVf2cr+Rr5bsR0EOSqTEFNRTMuMTAwqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq//tSxGYDxwgTESYMQgAAADSAAAAEqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqo=";
 function clickSound() {
   try {
-    const ctx = audioCtx(); if (!ctx) return;
-    if (ctx.state === "suspended") void ctx.resume().catch(() => {});
-    if (ctx.state !== "running") { setTimeout(() => void ctx.close().catch(() => {}), 400); return; }
-    const t = ctx.currentTime, g = ctx.createGain();
-    g.gain.setValueAtTime(0.0001, t);
-    g.gain.exponentialRampToValueAtTime(0.16, t + 0.012);
-    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.28);
-    g.connect(ctx.destination);
-    [740, 1180].forEach((f, i) => {
-      const o = ctx.createOscillator(); o.type = "sine";
-      o.frequency.setValueAtTime(f, t + i * 0.045);
-      o.frequency.exponentialRampToValueAtTime(f * 1.35, t + i * 0.045 + 0.09);
-      o.connect(g); o.start(t + i * 0.045); o.stop(t + 0.3);
-    });
-    setTimeout(() => void ctx.close().catch(() => {}), 500);
+    const a = new Audio(CLICK_MP3);
+    a.volume = 0.9;
+    void a.play().catch(() => { /* autoplay bloqueado: mudo aceitável */ });
   } catch { /* mudo é aceitável */ }
 }
 function boomSound() {
@@ -113,7 +105,7 @@ export function GalaxyIntro({ onDone }: { ready?: boolean; onDone: () => void })
       fx.width = innerWidth; fx.height = innerHeight;
       if (time < BOOM) return;
       const c = fx.getContext("2d"); if (!c) return;
-      const p = seg(time, BOOM, TOTAL - 150), cx = innerWidth * 0.76, cy = innerHeight * 0.44;
+      const p = seg(time, BOOM, TOTAL - 150), cx = innerWidth * 0.68, cy = innerHeight * 0.60;
       c.clearRect(0, 0, fx.width, fx.height);
       const ring = easeOut(seg(time, BOOM, BOOM + 750));
       c.globalAlpha = (1 - ring) * 0.85; c.strokeStyle = "#bbf7d0"; c.lineWidth = 2 + ring * 26;
@@ -139,15 +131,15 @@ export function GalaxyIntro({ onDone }: { ready?: boolean; onDone: () => void })
         String(Math.floor((time % 1000) / 33)).padStart(2, "0");
       const rise = easeOut(seg(time, 0, 520));
       const tilt = easeInOut(seg(time, TILT0, TILT1));
-      const push = lerp(1, 1.14, easeIn(seg(time, RUN0, BOOM)));
+      const push = lerp(1, 1.07, easeIn(seg(time, RUN0, BOOM)));
       const shake = time > BOOM && time < BOOM + 260
         ? Math.sin((time - BOOM) * 0.11) * 3 * (1 - (time - BOOM) / 260) : 0;
       const dissolve = seg(time, BOOM + 120, BOOM + 620);
       editor.style.opacity = String(rise * (1 - dissolve));
       editor.style.filter = dissolve ? `blur(${dissolve * 16}px) brightness(${1 + dissolve * 1.6})` : "none";
       editor.style.transform =
-        `translate(-50%,${lerp(-44, -50, rise) + tilt * 7}%) translateX(${shake}px)` +
-        ` rotateX(${lerp(0, 60, tilt)}deg) rotateY(${lerp(0, -13, tilt)}deg) scale(${lerp(0.97, 1, rise) * push})`;
+        `translate(-50%,${lerp(-46, -50, rise)}%) translateX(${shake + tilt * 170}px)` +
+        ` rotateY(${lerp(0, 42, tilt)}deg) scale(${lerp(0.97, 1, rise) * push})`;
       clips.forEach((c, i) => {
         const p = easeOut(seg(time, 120 + i * 70, 520 + i * 70));
         c.style.opacity = String(p);
@@ -168,10 +160,11 @@ export function GalaxyIntro({ onDone }: { ready?: boolean; onDone: () => void })
         clickSound();
       }
       const run = Math.pow(seg(time, RUN0, BOOM), 2.1);
-      const hx = lerp(1.5, 74, run);
-      hero.style.left = hx + "%"; playhead.style.left = hx + 8.5 + "%";
-      hero.style.transform = `translateY(${-run * 205}px) scale(${1 - run * 0.5})`;
-      playhead.style.transform = `translateY(${-run * 150}px) scaleY(${1 - run * 0.55})`;
+      const hx = lerp(1.5, 76, run);
+      hero.style.left = hx + "%"; playhead.style.left = hx + 8 + "%";
+      hero.style.transformOrigin = "left center";
+      hero.style.transform = `scaleX(${1 - run * 0.55}) scaleY(${1 - run * 0.12})`;
+      playhead.style.transform = "none";
       hero.style.opacity = String(seg(time, RUN0 - 260, RUN0 + 120) * (time >= BOOM ? 0 : 1));
       hero.style.boxShadow = `0 0 ${22 + run * 46}px rgba(34,197,94,.95)`;
       trail.style.left = Math.max(0, hx - 26 * run) + "%";
