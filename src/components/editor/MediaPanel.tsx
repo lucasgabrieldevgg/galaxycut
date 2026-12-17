@@ -591,24 +591,24 @@ async function scanEntry(entry: ScanEntry, currentPath: string[]): Promise<{ fil
   const job = useSubtitleJob();
 
   return (
-    <div className="flex h-full w-full min-w-0 flex-col overflow-hidden bg-[#0c1017]">
+    <div className="gc-media-panel @container flex h-full w-full min-w-0 flex-col overflow-hidden bg-[#0c1017]">
       <Tabs value={activeTab} onValueChange={setActiveTab} className="flex min-h-0 w-full min-w-0 flex-1 flex-col gap-0">
         <div className="shrink-0 border-b border-[#1c2430] px-1.5 pt-1.5">
-          <TabsList className="grid h-8 w-full grid-cols-5 bg-[#151b26] p-0.5 max-[1280px]:[&_[data-slot=tabs-trigger]]:text-[0px] max-[1280px]:[&_[data-slot=tabs-trigger]]:gap-0">
+          <TabsList className="grid h-9 w-full grid-cols-5 bg-[#151b26] p-0.5 [@media(pointer:coarse)]:h-11">
             <TabsTrigger value="media" className="h-7 gap-1 px-1 text-[10px] truncate text-zinc-400 data-[state=active]:bg-[#232d3d] data-[state=active]:text-zinc-100 font-medium" title={t("mp.media")}>
-              <Film className="h-3 w-3 shrink-0" /> <span className="truncate">{t("mp.media")}</span>
+              <Film className="h-3 w-3 shrink-0" /> <span className="truncate @max-[340px]:hidden">{t("mp.media")}</span>
             </TabsTrigger>
             <TabsTrigger value="effects" className="h-7 gap-1 px-1 text-[10px] truncate text-zinc-400 data-[state=active]:bg-[#232d3d] data-[state=active]:text-emerald-300 font-medium" title={t("mp.effects")}>
-              <Sparkles className="h-3 w-3 shrink-0 text-emerald-400" /> <span className="truncate">{t("mp.effects")}</span>
+              <Sparkles className="h-3 w-3 shrink-0 text-emerald-400" /> <span className="truncate @max-[340px]:hidden">{t("mp.effects")}</span>
             </TabsTrigger>
             <TabsTrigger value="animations" className="h-7 gap-1 px-1 text-[10px] truncate text-zinc-400 data-[state=active]:bg-[#232d3d] data-[state=active]:text-[var(--gc-accent-text)] font-medium" title={t("mp.animations")}>
-              <Wand2 className="h-3 w-3 shrink-0 text-[var(--gc-accent)]" /> <span className="truncate">Animar</span>
+              <Wand2 className="h-3 w-3 shrink-0 text-[var(--gc-accent)]" /> <span className="truncate @max-[340px]:hidden">Animar</span>
             </TabsTrigger>
             <TabsTrigger value="text" className="h-7 gap-1 px-1 text-[10px] truncate text-zinc-400 data-[state=active]:bg-[#232d3d] data-[state=active]:text-zinc-100 font-medium" title={t("mp.text")}>
-              <Type className="h-3 w-3 shrink-0" /> <span className="truncate">{t("mp.text")}</span>
+              <Type className="h-3 w-3 shrink-0" /> <span className="truncate @max-[340px]:hidden">{t("mp.text")}</span>
             </TabsTrigger>
             <TabsTrigger value="stock" className="h-7 gap-1 px-1 text-[10px] truncate text-zinc-400 data-[state=active]:bg-[#232d3d] data-[state=active]:text-zinc-100 font-medium" title={t("mp.search")}>
-              <Search className="h-3 w-3 shrink-0" /> <span className="truncate">{t("mp.search")}</span>
+              <Search className="h-3 w-3 shrink-0" /> <span className="truncate @max-[340px]:hidden">{t("mp.search")}</span>
             </TabsTrigger>
           </TabsList>
         </div>
@@ -704,7 +704,7 @@ async function scanEntry(entry: ScanEntry, currentPath: string[]): Promise<{ fil
                   <button
                     key={kf.id}
                     onClick={() => setKindFilter(kf.id)}
-                    className={`rounded px-1.5 py-0.5 text-[10px] transition ${
+                    className={`min-h-[32px] rounded px-1.5 py-0.5 text-[10px] transition [@media(pointer:coarse)]:min-h-[40px] [@media(pointer:coarse)]:px-2 ${
                       kindFilter === kf.id
                         ? "bg-[#232d3d] font-semibold text-zinc-100"
                         : "text-zinc-500 hover:text-zinc-300"
@@ -719,9 +719,11 @@ async function scanEntry(entry: ScanEntry, currentPath: string[]): Promise<{ fil
                 variant="ghost"
                 size="sm"
                 onClick={() => setNewFolderOpen(true)}
-                className="h-6 gap-1 px-1.5 text-[10px] text-zinc-400 hover:text-[var(--gc-accent)]"
+                title={t("mp.newFolder")}
+                aria-label={t("mp.newFolder")}
+                className="h-8 shrink-0 gap-1 px-1.5 text-[10px] text-zinc-400 hover:text-[var(--gc-accent)]"
               >
-                <FolderPlus className="h-3 w-3" /> {t("mp.newFolder")}
+                <FolderPlus className="h-3.5 w-3.5" /> <span className="@max-[320px]:hidden">{t("mp.newFolder")}</span>
               </Button>
             </div>
 
@@ -1049,7 +1051,7 @@ async function scanEntry(entry: ScanEntry, currentPath: string[]): Promise<{ fil
                       className="flex items-center gap-2 rounded border border-[#1e2633] bg-[#121722] p-1.5 text-left text-[11px] text-zinc-300 transition hover:border-[var(--gc-accent-50)] hover:bg-[#161c2a]"
                     >
                       <FxTile kind="animIn" type={anim.type} size="md" className="shrink-0" />
-                      <span className="truncate">{anim.label}</span>
+                      <span className="truncate @max-[340px]:hidden">{anim.label}</span>
                     </button>
                   ))}
                 </div>
@@ -1065,7 +1067,7 @@ async function scanEntry(entry: ScanEntry, currentPath: string[]): Promise<{ fil
                       className="flex items-center gap-2 rounded border border-[#1e2633] bg-[#121722] p-1.5 text-left text-[11px] text-zinc-300 transition hover:border-[var(--gc-accent-50)] hover:bg-[#161c2a]"
                     >
                       <FxTile kind="animCombo" type={anim.type} size="md" className="shrink-0" />
-                      <span className="truncate">{anim.label}</span>
+                      <span className="truncate @max-[340px]:hidden">{anim.label}</span>
                     </button>
                   ))}
                 </div>
@@ -1081,7 +1083,7 @@ async function scanEntry(entry: ScanEntry, currentPath: string[]): Promise<{ fil
                       className="flex items-center gap-2 rounded border border-[#1e2633] bg-[#121722] p-1.5 text-left text-[11px] text-zinc-300 transition hover:border-[var(--gc-accent-50)] hover:bg-[#161c2a]"
                     >
                       <FxTile kind="animOut" type={anim.type} size="md" className="shrink-0" />
-                      <span className="truncate">{anim.label}</span>
+                      <span className="truncate @max-[340px]:hidden">{anim.label}</span>
                     </button>
                   ))}
                 </div>

@@ -9,6 +9,10 @@ export type PlayheadMode = "free" | "smooth" | "frames" | "magnet";
 /** P-03: qualidade do preview — auto reduz a resolução quando o frame
  *  atrasa (PC fraco), full/half/quarter fixam a escala */
 export type PreviewQuality = "auto" | "full" | "half" | "quarter";
+/** Caixa de seleção (quadrado azul) ao arrastar na timeline:
+ *  "mouse" = só com mouse/caneta (toque arrasta a agulha) — padrão;
+ *  "always" = também no toque; "never" = desativada de vez. */
+export type MarqueeMode = "mouse" | "always" | "never";
 
 export const PLAYHEAD_MODES: { id: PlayheadMode; label: string; hint: string }[] = [
   { id: "free", label: "Livre", hint: "A seta segue o mouse sem parar em nada" },
@@ -22,6 +26,7 @@ export const PLAYHEAD_MODES: { id: PlayheadMode; label: string; hint: string }[]
 export interface AppSettings {
   playheadMode: PlayheadMode;
   snapEnabled: boolean; // encaixe ao arrastar clipes
+  marqueeMode: MarqueeMode; // caixa de seleção ao arrastar área vazia
   showWaveOnVideo: boolean; // waveform dentro do clipe de vídeo
   captionPreset: string; // id do CAPTION_PRESETS
   captionMaxWords: 1 | 2 | 3 | 4; // palavras por caixa de legenda (anti-inundação)
@@ -76,6 +81,7 @@ function load(): Partial<AppSettings> {
       previewQuality: parsed.previewQuality ?? "auto",
       shortsKit: parsed.shortsKit ?? { musicId: null, poseIds: [], backgroundId: null },
       guidedShortDone: parsed.guidedShortDone ?? false,
+      marqueeMode: parsed.marqueeMode ?? "mouse",
     };
   } catch {
     return {};
@@ -104,6 +110,7 @@ function persist(s: AppSettings) {
         previewQuality: s.previewQuality,
         shortsKit: s.shortsKit,
         guidedShortDone: s.guidedShortDone,
+        marqueeMode: s.marqueeMode,
       })
     );
   } catch {
@@ -131,6 +138,7 @@ export const useSettings = create<AppSettings>((set, get) => ({
   previewQuality: "auto",
   shortsKit: { musicId: null, poseIds: [], backgroundId: null },
   guidedShortDone: false,
+  marqueeMode: "mouse",
   ...boot,
   set: (patch) => {
     set(patch as AppSettings);

@@ -936,8 +936,27 @@ img, video, canvas, svg { max-width: 100%; }
 @keyframes gc-sheet-up { from { transform: translateY(24px); opacity: .4; } to { transform: translateY(0); opacity: 1; } }
 .gc-sheet { animation: gc-sheet-up 220ms var(--gc-ease) backwards; }
 @media (prefers-reduced-motion: reduce) { .gc-sheet { animation: none; } }
-/* abas do painel de mídia: ícone+rótulo cabem sem truncar no meio */
-@media (max-width: 1280px) {
-  [data-slot="tabs-list"] [data-slot="tabs-trigger"] { font-size: 0; gap: 0; }
-  [data-slot="tabs-list"] [data-slot="tabs-trigger"] svg { width: 16px; height: 16px; }
+/* abas do painel de mídia: rótulo some pela largura do painel (@container no MediaPanel) */
+
+/* Toque no editor: sem callout/seleção acidental; campos continuam editáveis */
+.gc-editor { -webkit-touch-callout: none; }
+.gc-editor input, .gc-editor textarea, .gc-editor [contenteditable="true"] {
+  -webkit-touch-callout: default; user-select: text; -webkit-user-select: text;
+}
+.gc-timeline { -webkit-user-select: none; }
+.gc-clip-dragging {
+  filter: brightness(1.18);
+  box-shadow: 0 10px 28px rgba(0,0,0,.55), 0 0 0 2px var(--gc-accent) !important;
+  z-index: 30 !important;
+}
+@media (pointer: coarse) {
+  /* alças de trim e menu do clipe pegáveis com o dedo */
+  .gc-clip .gc-trim-handle { width: 18px; background: rgba(255,255,255,.14); }
+  .gc-clip .gc-clip-menu { width: 36px; height: 36px; right: 22px; } /* fora da alça de trim direita */
+  .gc-playhead-knob { transform: translateX(-50%) scale(1.5); transform-origin: top center; }
+}
+@media (pointer: coarse) {
+  /* sem hover no toque: ações da mídia sempre visíveis */
+  .gc-media-panel .opacity-0 { opacity: 1; }
+  .gc-media-panel .inset-0.opacity-0 { background: transparent; }
 }

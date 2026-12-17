@@ -20,6 +20,7 @@ import { toast } from "sonner";
 import { registry } from "@/lib/editor/media";
 import { gcDrag } from "@/lib/editor/dnd";
 import { SilenceDialog } from "./SilenceDialog";
+import { ToolbarScroll } from "./ToolbarScroll";
 import { BatchAudioDialog } from "./BatchAudioDialog";
 import { openTrimDialog } from "./TrimDialog";
 import { useT, t as tr, useLang } from "@/lib/editor/i18n";
@@ -74,6 +75,11 @@ function startClipDrag(
 ) {
   if (e.button !== 0) return;
   e.stopPropagation();
+  // toque: nada de seleção de texto/scroll da página roubando o arraste
+  if (e.pointerType === "touch" || e.pointerType === "pen") e.preventDefault();
+  try { (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId); } catch { /* sem captura, window ouve */ }
+  const clipEl = (e.currentTarget as HTMLElement).closest<HTMLElement>("[data-clip-root]");
+  clipEl?.classList.add("gc-clip-dragging");
   // Ctrl+clique: liga/desliga da seleção múltipla (sem arrastar)
   if ((e.ctrlKey || e.metaKey) && mode === "move") {
     useProject.getState().toggleSelect(clip.id);
@@ -91,7 +97,8 @@ function startClipDrag(
   if (!isMulti) {
     st.select(clip.id);
   }
-  st.pushHistory();
+  // histórico só quando o arraste realmente anda (toque simples não polui o desfazer)
+  let historyPushed = false;
 
   // Coleta todos os clipes que se moverão juntos
   const currentSelectedIds = isMulti ? st.selectedIds : [clip.id];
@@ -102,17 +109,26 @@ function startClipDrag(
   const minStart = Math.min(...movingClips.map((c) => c.start));
   const orig = origMap.get(clip.id) || { ...clip };
   const startX = e.clientX;
+  const origClientY = e.clientY;
+  const startScrollLeft = scrollEl?.scrollLeft ?? 0;
+  const isTouchDrag = e.pointerType === "touch" || e.pointerType === "pen";
+  /** deslocamento em px de CONTEÚDO: dedo + rolagem feita no caminho */
+  const dragDxPx = () => lastClientX - startX + ((scrollEl?.scrollLeft ?? 0) - startScrollLeft);
   let lastClientX = e.clientX;
   let lastClientY = e.clientY;
   let autoScrollRaf = 0;
 
   const updatePositions = () => {
+    if (!historyPushed && Math.hypot(lastClientX - startX, lastClientY - (origClientY)) > 3) {
+      historyPushed = true;
+      useProject.getState().pushHistory();
+    }
     const pbs = useProject.getState();
     const live = pbs.clips.find((c) => c.id === clip.id);
     if (!live) return;
 
     if (mode === "move") {
-      const dx = (lastClientX - startX) / zoom;
+      const dx = dragDxPx() / zoom;
       const effectiveDx = Math.max(-minStart, dx);
       const targetStart = Math.max(0, orig.start + effectiveDx);
       const snapped = snapInfoLive(targetStart, clip.id, zoom);
@@ -147,7 +163,7 @@ function startClipDrag(
         useProject.getState().moveClipLive(clip.id, Math.max(0, orig.start + finalDx), trackId);
       }
     } else if (mode === "left") {
-      const dx = (lastClientX - startX) / zoom;
+      const dx = dragDxPx() / zoom;
       let ns = Math.min(orig.start + dx, orig.start + orig.duration - 0.1);
       ns = Math.max(ns, 0);
       if (clip.kind === "video" || clip.kind === "audio") ns = Math.max(ns, orig.start - orig.inPoint / (clip.speed || 1));
@@ -185,7 +201,7 @@ function startClipDrag(
     } else {
       const m = pbs.media.find((x) => x.id === clip.mediaId);
       const srcDur = m?.duration ?? Infinity;
-      const dx = (lastClientX - startX) / zoom;
+      const dx = dragDxPx() / zoom;
       let ne = Math.max(orig.start + orig.duration + dx, orig.start + 0.1);
       if (clip.kind === "video" || clip.kind === "audio") ne = Math.min(ne, orig.start + (srcDur - orig.inPoint) / (clip.speed || 1));
       const nextStart = Math.min(
@@ -222,15 +238,17 @@ function startClipDrag(
       const viewRect = scrollEl.getBoundingClientRect();
       let scrollDelta = 0;
 
+      const edge = isTouchDrag ? 36 : 70;
+      const cap = isTouchDrag ? 14 : 40;
       // Perto da borda direita -> rola a timeline pra frente
-      if (lastClientX > viewRect.right - 70) {
-        const intensity = Math.min(40, (lastClientX - (viewRect.right - 70)) * 0.75);
-        scrollDelta = Math.max(4, intensity);
+      if (lastClientX > viewRect.right - edge) {
+        const intensity = Math.min(cap, (lastClientX - (viewRect.right - edge)) * 0.6);
+        scrollDelta = Math.max(3, intensity);
       }
       // Perto da borda esquerda -> rola a timeline pra trás
-      else if (lastClientX < viewRect.left + headerW() + 70) {
-        const intensity = Math.min(40, (viewRect.left + headerW() + 70 - lastClientX) * 0.75);
-        scrollDelta = -Math.max(4, intensity);
+      else if (lastClientX < viewRect.left + headerW() + edge) {
+        const intensity = Math.min(cap, (viewRect.left + headerW() + edge - lastClientX) * 0.6);
+        scrollDelta = -Math.max(3, intensity);
       }
 
       if (scrollDelta !== 0) {
@@ -251,8 +269,10 @@ function startClipDrag(
   const onUp = () => {
     cancelAnimationFrame(autoScrollRaf);
     setSnapX(null);
+    clipEl?.classList.remove("gc-clip-dragging");
     window.removeEventListener("pointermove", onMove);
     window.removeEventListener("pointerup", onUp);
+    window.removeEventListener("pointercancel", onUp);
     if (mode === "move") {
       if (isMulti) {
         movingClips.forEach((c) => useProject.getState().settleOverlaps(c.id));
@@ -266,6 +286,7 @@ function startClipDrag(
 
   window.addEventListener("pointermove", onMove);
   window.addEventListener("pointerup", onUp);
+  window.addEventListener("pointercancel", onUp);
 }
 
 export function Timeline() {
@@ -405,6 +426,46 @@ export function Timeline() {
     engine.seek(x / zoom, { mode: playheadMode, magnetTh: 10 / zoom });
   };
 
+  /** Arrastar a agulha: mouse segue o cursor; TOQUE arrasta RELATIVO ao
+   *  ponto inicial (o dedo não tampa a agulha e o movimento é 1:1 preciso).
+   *  Toque simples (sem arrastar) posiciona a agulha onde tocou. */
+  const startScrub = (e: React.PointerEvent) => {
+    if (e.button !== 0) return;
+    const isTouch = e.pointerType === "touch" || e.pointerType === "pen";
+    if (isTouch) e.preventDefault();
+    const wasPlaying = usePlayback.getState().playing;
+    if (wasPlaying) engine.pause();
+    const startX = e.clientX;
+    const startT = usePlayback.getState().playhead;
+    let moved = false;
+    if (!isTouch) scrubTo(e.clientX);
+    const move = (ev: PointerEvent) => {
+      if (Math.abs(ev.clientX - startX) > 4) moved = true;
+      if (isTouch) {
+        if (moved) engine.seek(Math.max(0, startT + (ev.clientX - startX) / zoom), { mode: playheadMode, magnetTh: 10 / zoom });
+      } else {
+        scrubTo(ev.clientX);
+      }
+    };
+    const cleanup = () => {
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", up);
+      window.removeEventListener("pointercancel", cancel);
+    };
+    const up = (ev: PointerEvent) => {
+      cleanup();
+      if (isTouch && !moved) scrubTo(ev.clientX);
+      if (wasPlaying) engine.play();
+    };
+    const cancel = () => {
+      cleanup();
+      if (wasPlaying) engine.play();
+    };
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", up);
+    window.addEventListener("pointercancel", cancel);
+  };
+
   // ---------- arraste de clipe (estado vivo: sobrevive a re-renders) ----------
   const trackAtYRef = useRef(trackAtY);
   useEffect(() => {
@@ -515,6 +576,17 @@ export function Timeline() {
     if (target.closest("[role='button']") || target.closest("button") || target.closest(".cursor-context-menu") || target.closest("[data-no-marquee]")) {
       return;
     }
+    // Caixa de seleção (quadrado azul): padrão só com mouse — no TOQUE
+    // arrastar a área vazia move a agulha (sem quadrado atrapalhando).
+    // Configurações → Caixa de seleção: Sempre / Desativada mudam isso.
+    const marqueeMode = useSettings.getState().marqueeMode;
+    const isTouch = e.pointerType === "touch" || e.pointerType === "pen";
+    if (marqueeMode === "never" || (isTouch && marqueeMode !== "always")) {
+      if (!e.ctrlKey && !e.metaKey && !e.shiftKey) useProject.getState().select(null);
+      startScrub(e);
+      return;
+    }
+    e.preventDefault(); // sem seleção de texto durante a caixa
 
     const contentEl = contentRef.current;
     const scrollEl = scrollRef.current;
@@ -624,6 +696,7 @@ export function Timeline() {
       }
       window.removeEventListener("pointermove", onMove);
       window.removeEventListener("pointerup", onUp);
+      window.removeEventListener("pointercancel", onUp);
 
       const m = marqueeRef.current;
       if (m) {
@@ -638,6 +711,7 @@ export function Timeline() {
 
     window.addEventListener("pointermove", onMove);
     window.addEventListener("pointerup", onUp);
+    window.addEventListener("pointercancel", onUp);
   };
 
   // ---------- render ----------
@@ -654,9 +728,9 @@ export function Timeline() {
   };
 
   return (
-    <div className="relative flex h-full min-h-0 flex-col bg-[#0c1017]">
+    <div className="gc-timeline relative flex h-full min-h-0 select-none flex-col bg-[#0c1017]">
       {/* toolbar */}
-      <div className="gc-toolbar-scroll flex h-10 max-[899px]:h-[52px] max-[899px]:[&_button]:min-h-[44px] max-[899px]:[&_button]:min-w-[44px] max-[899px]:[&_button]:rounded-xl max-[899px]:[&_button]:text-[0px] max-[899px]:[&_kbd]:hidden max-[899px]:[&_svg]:h-[19px] max-[899px]:[&_svg]:w-[19px] shrink-0 items-center gap-1 border-b border-[#1c2430] bg-[#10151d] px-2">
+      <ToolbarScroll className="flex h-10 [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:[&_button]:min-h-[40px] max-[1499px]:[&_kbd]:hidden max-[899px]:h-[52px] max-[899px]:[&_button]:min-h-[44px] max-[899px]:[&_button]:min-w-[44px] max-[899px]:[&_button]:rounded-xl max-[899px]:[&_button]:text-[0px] max-[899px]:[&_kbd]:hidden max-[899px]:[&_svg]:h-[19px] max-[899px]:[&_svg]:w-[19px] items-center gap-1 border-b border-[#1c2430] bg-[#10151d] px-2">
         <TooltipProvider delayDuration={400}>
           <Button
             variant="ghost"
@@ -667,16 +741,17 @@ export function Timeline() {
               engine.markDirty();
             }}
           >
-            <Scissors className="h-3.5 w-3.5 text-[var(--gc-accent)]" /> {t("tl.cut")} <kbd className="rounded bg-[#1c2430] px-1 text-[9px] text-zinc-500">{splitKey}</kbd>
+            <Scissors className="h-3.5 w-3.5 text-[var(--gc-accent)]" /> <span className="max-[1099px]:hidden">{t("tl.cut")}</span> <kbd className="rounded bg-[#1c2430] px-1 text-[9px] text-zinc-500">{splitKey}</kbd>
           </Button>
           <Button
             variant="ghost"
             size="sm"
             className="h-7 gap-1 px-2 text-xs text-zinc-300 hover:bg-[#1c2430]"
             disabled={!selectedId}
+            title={t("tl.duplicate")}
             onClick={() => selectedId && useProject.getState().duplicateClip(selectedId)}
           >
-            <Copy className="h-3.5 w-3.5" /> {t("tl.duplicate")}
+            <Copy className="h-3.5 w-3.5" /> <span className="max-[1249px]:hidden">{t("tl.duplicate")}</span>
           </Button>
           <Button
             variant="ghost"
@@ -693,7 +768,7 @@ export function Timeline() {
               }
             }}
           >
-            <Trash2 className="h-3.5 w-3.5" /> {t("tl.delete")}{" "}
+            <Trash2 className="h-3.5 w-3.5" /> <span className="max-[1249px]:hidden">{t("tl.delete")}</span>{" "}
             {selectedIds.length > 1 ? `(${selectedIds.length})` : ""}{" "}
             <kbd className="rounded bg-[#1c2430] px-1 text-[9px] text-zinc-500">{delKey}</kbd>
           </Button>
@@ -704,7 +779,7 @@ export function Timeline() {
             onClick={() => setSilenceOpen(true)}
             title={t("tl.silenceHint")}
           >
-            <AudioWaveform className="h-3.5 w-3.5 text-[var(--gc-accent)]" /> {t("tl.silence")}
+            <AudioWaveform className="h-3.5 w-3.5 text-[var(--gc-accent)]" /> <span className="max-[1399px]:hidden">{t("tl.silence")}</span>
           </Button>
           {/* Melhorar áudio em lote (estilo OBS Studio em faixas e clipes) */}
           <Button
@@ -714,7 +789,7 @@ export function Timeline() {
             onClick={() => setBatchAudioOpen(true)}
             title="Melhorar áudio em lote / Filtros de estúdio estilo OBS Studio"
           >
-            <Wand2 className="h-3.5 w-3.5 text-[var(--gc-accent)]" /> Melhorar Áudio em Lote
+            <Wand2 className="h-3.5 w-3.5 text-[var(--gc-accent)]" /> <span className="max-[1399px]:hidden">Melhorar Áudio em Lote</span>
           </Button>
           {/* vassoura: exclusor de todos os clipes de áudio sem som */}
           <Button
@@ -729,7 +804,7 @@ export function Timeline() {
             }}
             title={t("tl.broomHint")}
           >
-            <Eraser className="h-3.5 w-3.5 text-amber-400" /> {t("tl.broom")}{silentCount ? ` (${silentCount})` : ""}
+            <Eraser className="h-3.5 w-3.5 text-amber-400" /> <span className="max-[1399px]:hidden">{t("tl.broom")}</span>{silentCount ? ` (${silentCount})` : ""}
           </Button>
           {/* juntar clipes: fecha os espaços (pergunta: todas as faixas ou uma) */}
           <Button
@@ -740,16 +815,17 @@ export function Timeline() {
             onClick={() => setJoinOpen(true)}
             title={t("tl.joinHint")}
           >
-            <Combine className="h-3.5 w-3.5 text-sky-400" /> {t("tl.join")}
+            <Combine className="h-3.5 w-3.5 text-sky-400" /> <span className="max-[1399px]:hidden">{t("tl.join")}</span>
           </Button>
           <div className="mx-1 h-4 w-px bg-[#1c2430]" />
           <Button
             variant="ghost"
             size="sm"
             className={`h-7 gap-1 px-2 text-xs ${snapOn ? "bg-[var(--gc-accent-15)] text-[var(--gc-accent)] hover:bg-[var(--gc-accent-25)]" : "text-zinc-400 hover:bg-[#1c2430]"}`}
+            title={t("tl.snap")}
             onClick={() => setSettings({ snapEnabled: !snapOn })}
           >
-            <Magnet className="h-3.5 w-3.5" /> {t("tl.snap")}
+            <Magnet className="h-3.5 w-3.5" /> <span className="max-[1099px]:hidden">{t("tl.snap")}</span>
           </Button>
 
           {/* modo de movimento da seta */}
@@ -762,7 +838,7 @@ export function Timeline() {
                 title={t("tl.playheadMode")}
               >
                 <ArrowUpDown className="h-3.5 w-3.5 text-amber-400" />
-                {tr(`pm.${PLAYHEAD_MODES.find((m) => m.id === playheadMode)?.id ?? "free"}`)}
+                <span className="max-[1099px]:hidden">{tr(`pm.${PLAYHEAD_MODES.find((m) => m.id === playheadMode)?.id ?? "free"}`)}</span>
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="start" className="border-[#232d3d] bg-[#121722] text-zinc-200">
@@ -783,7 +859,7 @@ export function Timeline() {
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <Button variant="ghost" size="sm" className="h-7 gap-1 px-2 text-xs text-zinc-300 hover:bg-[#1c2430]">
-                <Plus className="h-3.5 w-3.5" /> {t("tl.track")}
+                <Plus className="h-3.5 w-3.5" /> <span className="max-[1099px]:hidden">{t("tl.track")}</span>
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="start" className="border-[#232d3d] bg-[#121722] text-zinc-200">
@@ -805,7 +881,7 @@ export function Timeline() {
               onClick={() => setShowTrackTip(true)}
               title={t("tl.tipTitle")}
             >
-              <Sparkles className="h-3.5 w-3.5" /> {t("tl.tipBtn")}
+              <Sparkles className="h-3.5 w-3.5" /> <span className="max-[1099px]:hidden">{t("tl.tipBtn")}</span>
             </Button>
           )}
 
@@ -814,7 +890,7 @@ export function Timeline() {
             <Button variant="ghost" size="icon" className="h-7 w-7 text-zinc-400" onClick={() => setZoom((z) => Math.max(8, z / 1.4))} aria-label={t("tl.zoomOut")}>
               <ZoomOut className="h-3.5 w-3.5" />
             </Button>
-            <Slider value={[zoom]} min={8} max={240} step={1} onValueChange={(v) => setZoom(v[0])} className="w-14 min-[560px]:w-24" aria-label={t("tl.zoomIn")} />
+            <Slider value={[zoom]} min={8} max={240} step={1} onValueChange={(v) => setZoom(v[0])} className="w-14 min-[1400px]:w-24" aria-label={t("tl.zoomIn")} />
             <Button variant="ghost" size="icon" className="h-7 w-7 text-zinc-400" onClick={() => setZoom((z) => Math.min(240, z * 1.4))} aria-label={t("tl.zoomIn")}>
               <ZoomIn className="h-3.5 w-3.5" />
             </Button>
@@ -835,7 +911,7 @@ export function Timeline() {
             </Button>
           </div>
         </TooltipProvider>
-      </div>
+      </ToolbarScroll>
 
       {/* Dica de Organização das Faixas */}
       {showTrackTip && (
@@ -875,7 +951,7 @@ export function Timeline() {
             </div>
             <div
               ref={rulerRef}
-              className="relative flex-1 cursor-ew-resize border-b border-[#1c2430] bg-[#10151d]"
+              className="relative flex-1 cursor-ew-resize touch-none select-none border-b border-[#1c2430] bg-[#10151d]"
               onDragOver={(e) => {
                 if (e.dataTransfer.types.includes("Files") || e.dataTransfer.types.includes(MEDIA_DND_TYPE)) e.preventDefault();
               }}
@@ -897,23 +973,7 @@ export function Timeline() {
                   if (fallback) await handleDrop(e, fallback);
                 }
               }}
-              onPointerDown={(e) => {
-                const wasPlaying = usePlayback.getState().playing;
-                if (wasPlaying) {
-                  engine.pause();
-                }
-                scrubTo(e.clientX);
-                const move = (ev: PointerEvent) => scrubTo(ev.clientX);
-                const up = () => {
-                  window.removeEventListener("pointermove", move);
-                  window.removeEventListener("pointerup", up);
-                  if (wasPlaying) {
-                    engine.play();
-                  }
-                };
-                window.addEventListener("pointermove", move);
-                window.addEventListener("pointerup", up);
-              }}
+              onPointerDown={startScrub}
             >
               {ticks.map((t) => (
                 <div key={t} className="absolute bottom-0 flex flex-col items-start" style={{ left: t * zoom }}>
@@ -925,7 +985,7 @@ export function Timeline() {
           </div>
 
           {/* faixas */}
-          <div onPointerDown={handleTrackAreaPointerDown} className="relative">
+          <div onPointerDown={handleTrackAreaPointerDown} className="relative touch-pan-y select-none">
             {tracks.map((track) => {
               const rowClips = clips.filter((c) => c.trackId === track.id);
               return (
@@ -1046,6 +1106,7 @@ export function Timeline() {
           {/* Retângulo de Seleção em Bloco (Estilo Área de Trabalho do Windows) */}
           {marquee && (
             <div
+              data-marquee
               className="pointer-events-none absolute z-30 rounded border border-[var(--gc-accent)] bg-[var(--gc-accent)]/20 shadow-[0_0_12px_var(--gc-accent-25)]"
               style={{
                 left: headerW() + Math.min(marquee.startX, marquee.currentX),
@@ -1079,7 +1140,7 @@ export function Timeline() {
           )}
 
           {/* playhead (a setinha) */}
-          <PlayheadMarker zoom={zoom} />
+          <PlayheadMarker zoom={zoom} onScrub={startScrub} />
         </div>
       </div>
 
@@ -1332,16 +1393,24 @@ function TransitionJunction({
   );
 }
 
-function PlayheadMarker({ zoom }: { zoom: number }) {
+function PlayheadMarker({ zoom, onScrub }: { zoom: number; onScrub: (e: React.PointerEvent) => void }) {
   const playhead = usePlayback((s) => s.playhead);
   return (
     <div
       className="pointer-events-none absolute inset-y-0 z-30 w-0"
       style={{ left: headerW() + playhead * zoom }}
-      aria-hidden
     >
-      <div className="absolute inset-y-0 w-[2px] -translate-x-1/2 bg-red-500 shadow-[0_0_6px_rgba(239,68,68,0.7)]" />
-      <div className="absolute -top-0 left-0 h-3.5 w-3 -translate-x-1/2 rounded-b-[3px] bg-red-500" style={{ clipPath: "polygon(0 0, 100% 0, 100% 45%, 50% 100%, 0 45%)" }} />
+      <div className="absolute inset-y-0 w-[2px] -translate-x-1/2 bg-red-500 shadow-[0_0_6px_rgba(239,68,68,0.7)]" aria-hidden />
+      <div className="gc-playhead-knob absolute -top-0 left-0 h-3.5 w-3 -translate-x-1/2 rounded-b-[3px] bg-red-500" style={{ clipPath: "polygon(0 0, 100% 0, 100% 45%, 50% 100%, 0 45%)" }} aria-hidden />
+      {/* alça invisível grande pra pegar a agulha com o dedo (só no topo,
+          não rouba o arraste dos clipes embaixo) */}
+      <div
+        data-no-marquee
+        role="slider"
+        aria-label="Playhead"
+        className="pointer-events-auto absolute -top-1 left-0 h-12 w-10 -translate-x-1/2 cursor-ew-resize touch-none"
+        onPointerDown={(e) => { e.stopPropagation(); onScrub(e); }}
+      />
     </div>
   );
 }
@@ -1577,7 +1646,8 @@ const ClipBlock = memo(function ClipBlock({ clip, zoom, selected, missing, showW
   return (
     <FloatMenu items={items}>
       <div
-        className={`group absolute bottom-1 top-1 overflow-hidden rounded-md border text-[10px] transition-shadow ${kindStyle} ${
+        data-clip-root
+        className={`group gc-clip absolute bottom-1 top-1 touch-none select-none overflow-hidden rounded-md border text-[10px] transition-shadow ${kindStyle} ${
           selected
             ? batchMode
               ? "z-20 ring-2 ring-amber-400 shadow-[0_0_12px_rgba(251,191,36,0.4)]"
@@ -1631,7 +1701,7 @@ const ClipBlock = memo(function ClipBlock({ clip, zoom, selected, missing, showW
             type="button"
             aria-label={tr("cp.clipMenu")}
             title={tr("cp.clipMenu")}
-            className={`absolute right-0.5 top-0.5 z-20 flex h-6 w-6 items-center justify-center rounded-md bg-black/55 text-zinc-100 transition-opacity hover:bg-black/80 focus-visible:opacity-100 ${
+            className={`gc-clip-menu absolute right-0.5 top-0.5 z-20 flex h-6 w-6 items-center justify-center rounded-md bg-black/55 text-zinc-100 transition-opacity hover:bg-black/80 focus-visible:opacity-100 ${
               selected ? "opacity-100" : "opacity-60 group-hover:opacity-100"
             }`}
             onPointerDown={(e) => e.stopPropagation()}
@@ -1650,13 +1720,13 @@ const ClipBlock = memo(function ClipBlock({ clip, zoom, selected, missing, showW
         )}
         {/* alças de trim */}
         <div
-          className="absolute inset-y-0 left-0 z-10 w-2 cursor-ew-resize bg-white/0 transition group-hover:bg-white/25"
+          className="gc-trim-handle absolute inset-y-0 left-0 z-10 w-2 cursor-ew-resize touch-none bg-white/0 transition group-hover:bg-white/25"
           onPointerDown={(e) => onDown(e, clip, "left")}
           title={tr("cm.trimLeft")}
           aria-label={tr("cm.trimLeft")}
         />
         <div
-          className="absolute inset-y-0 right-0 z-10 w-2 cursor-ew-resize bg-white/0 transition group-hover:bg-white/25"
+          className="gc-trim-handle absolute inset-y-0 right-0 z-10 w-2 cursor-ew-resize touch-none bg-white/0 transition group-hover:bg-white/25"
           onPointerDown={(e) => onDown(e, clip, "right")}
           title={tr("cm.trimRight")}
           aria-label={tr("cm.trimRight")}

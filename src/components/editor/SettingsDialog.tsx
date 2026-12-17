@@ -12,7 +12,7 @@ import { Switch } from "@/components/ui/switch";
 import { Label } from "@/components/ui/label";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Button } from "@/components/ui/button";
-import { useSettings, PLAYHEAD_MODES, PlayheadMode } from "@/lib/editor/settings";
+import { useSettings, PLAYHEAD_MODES, PlayheadMode, MarqueeMode } from "@/lib/editor/settings";
 import { ACCENTS } from "@/lib/editor/theme";
 import { SHORTCUT_DEFS, comboFromEvent, comboLabel, useShortcuts } from "@/lib/editor/shortcuts";
 import { CAPTION_PRESETS } from "@/lib/editor/types";
@@ -291,6 +291,7 @@ function PlayheadModeBtn({ id }: { id: PlayheadMode }) {
 function GeneralSwitches() {
   const t = useT();
   const snapEnabled = useSettings((s) => s.snapEnabled);
+  const marqueeMode = useSettings((s) => s.marqueeMode);
   const showWaveOnVideo = useSettings((s) => s.showWaveOnVideo);
   const resetInspectorOnSelect = useSettings((s) => s.resetInspectorOnSelect);
   const favoritesEnabled = useFavorites((s) => s.enabled);
@@ -304,6 +305,25 @@ function GeneralSwitches() {
           <p className="text-[10px] text-zinc-500">{t("st.snapHint")}</p>
         </div>
         <Switch checked={snapEnabled} onCheckedChange={(v) => set({ snapEnabled: v })} className="data-[state=checked]:bg-[var(--gc-accent)]" />
+      </div>
+      <div className="flex items-center justify-between gap-3">
+        <div className="min-w-0">
+          <p className="text-[11px] font-medium text-zinc-300">{t("st.marquee")}</p>
+          <p className="text-[10px] text-zinc-500">{t("st.marqueeHint")}</p>
+        </div>
+        <div className="flex shrink-0 rounded-lg bg-[#151b26] p-0.5" role="radiogroup" aria-label={t("st.marquee")}>
+          {([["mouse", "st.marqueeMouse"], ["always", "st.marqueeAlways"], ["never", "st.marqueeNever"]] as [MarqueeMode, string][]).map(([id, key]) => (
+            <button
+              key={id}
+              role="radio"
+              aria-checked={marqueeMode === id}
+              onClick={() => set({ marqueeMode: id })}
+              className={`min-h-[36px] rounded-md px-2 text-[10px] font-medium transition ${marqueeMode === id ? "bg-[#232d3d] text-zinc-100" : "text-zinc-500 hover:text-zinc-300"}`}
+            >
+              {t(key)}
+            </button>
+          ))}
+        </div>
       </div>
       <div className="flex items-center justify-between">
         <div>

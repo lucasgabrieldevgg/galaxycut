@@ -28,6 +28,7 @@ import { Clip, fmtTime } from "@/lib/editor/types";
 import { useT } from "@/lib/editor/i18n";
 import { Play, Pause, SkipBack, ChevronLeft, ChevronRight, Move, RotateCw, Magnet, Diamond, Loader2 } from "lucide-react";
 import { DbMeter } from "./DbMeter";
+import { ToolbarScroll } from "./ToolbarScroll";
 import { toast } from "sonner";
 
 function TimeDisplay() {
@@ -636,7 +637,7 @@ export function PreviewStage({ canvasRef }: { canvasRef: React.RefObject<HTMLCan
           )}
         </div>
       </div>
-      <div className="gc-toolbar-scroll flex h-11 shrink-0 items-center justify-between gap-2 border-t border-[#1c2430] bg-[#0c1017] px-2 select-none sm:px-3">
+      <ToolbarScroll className="flex h-11 items-center justify-between gap-2 border-t border-[#1c2430] bg-[#0c1017] px-2 select-none sm:px-3">
         <div className="flex items-center gap-1.5 shrink-0 min-w-0">
           <Button variant="ghost" size="icon" className="h-7 w-7 text-zinc-400 hover:text-white" onClick={() => engine.seek(0)} aria-label={t("pv.start")} title={t("pv.start")}>
             <SkipBack className="h-3.5 w-3.5" />
@@ -736,7 +737,7 @@ export function PreviewStage({ canvasRef }: { canvasRef: React.RefObject<HTMLCan
             </span>
           )}
         </div>
-      </div>
+      </ToolbarScroll>
     </div>
   );
 }

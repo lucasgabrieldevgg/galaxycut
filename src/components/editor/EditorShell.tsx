@@ -398,7 +398,7 @@ export function EditorShell({ onExit }: { onExit: () => void }) {
   );
 
   return (
-    <div className="gc-fade-in flex gc-h-dvh flex-col overflow-hidden bg-[#080b11] text-zinc-200">
+    <div className="gc-editor gc-fade-in flex gc-h-dvh flex-col overflow-hidden bg-[#080b11] text-zinc-200">
       <TopBar onExport={() => setExportOpen(true)} onExit={onExit} />
       <main className="min-h-0 flex-1">{editor}</main>
       <ExportDialog open={exportOpen} onOpenChange={setExportOpen} />
@@ -448,6 +448,38 @@ function SubtitleMiniBar() {
 function MobileLayout({ canvasRef }: { canvasRef: React.RefObject<HTMLCanvasElement | null> }) {
   const t = useT();
   const [panel, setPanel] = useState<"none" | "media" | "inspector">("none");
+  // gesto da gaveta: arrastar a alça pra baixo fecha (deitado: pra direita);
+  // soltar antes do limiar volta com mola. O conteúdo rola por dentro,
+  // o gesto é só na alça/cabeçalho — nunca rouba a rolagem interna.
+  const [dragOff, setDragOff] = useState(0);
+  const [dragging, setDragging] = useState(false);
+  const dragRef = useRef<{ x: number; y: number; landscape: boolean } | null>(null);
+  const sheetDrag = {
+    onPointerDown: (e: React.PointerEvent) => {
+      if ((e.target as HTMLElement).closest("button")) return;
+      dragRef.current = { x: e.clientX, y: e.clientY, landscape: matchMedia("(orientation: landscape)").matches };
+      setDragging(true);
+      try { (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId); } catch { /* noop */ }
+    },
+    onPointerMove: (e: React.PointerEvent) => {
+      const d = dragRef.current;
+      if (!d) return;
+      const off = d.landscape ? e.clientX - d.x : e.clientY - d.y;
+      setDragOff(Math.max(0, off));
+    },
+    onPointerUp: () => {
+      const off = dragOff;
+      dragRef.current = null;
+      setDragging(false);
+      setDragOff(0);
+      if (off > 80) setPanel("none");
+    },
+    onPointerCancel: () => {
+      dragRef.current = null;
+      setDragging(false);
+      setDragOff(0);
+    },
+  };
   const navBtn = (active: boolean) =>
     `flex min-h-[52px] flex-1 flex-col items-center justify-center gap-0.5 rounded-xl text-[11px] font-semibold transition-colors ${
       active ? "bg-[var(--gc-accent-15)] text-[var(--gc-accent)]" : "text-zinc-300 active:bg-[#1c2430]"
@@ -464,13 +496,26 @@ function MobileLayout({ canvasRef }: { canvasRef: React.RefObject<HTMLCanvasElem
       </div>
 
       {panel !== "none" && (
-        <div className="gc-sheet absolute inset-x-0 bottom-0 z-[60] flex max-h-[68%] flex-col rounded-t-2xl border-t border-[#2a3546] bg-[#0d121b] shadow-[0_-18px_50px_rgba(0,0,0,.65)] landscape:left-auto landscape:right-0 landscape:top-0 landscape:max-h-none landscape:w-[min(420px,55dvw)] landscape:rounded-none landscape:border-l">
-          <div className="flex shrink-0 items-center justify-between px-3 py-2">
+        <div
+          data-sheet={panel}
+          style={{
+            transform: dragOff
+              ? `translate${matchMedia("(orientation: landscape)").matches ? "X" : "Y"}(${dragOff}px)`
+              : undefined,
+            transition: dragging ? "none" : "transform 220ms cubic-bezier(.22,1,.36,1)",
+          }}
+          className="gc-sheet absolute inset-x-0 bottom-[calc(66px+env(safe-area-inset-bottom))] z-[60] flex h-[86%] max-h-[calc(100%-66px-env(safe-area-inset-bottom))] flex-col rounded-t-2xl border-t border-[#2a3546] bg-[#0d121b] shadow-[0_-18px_50px_rgba(0,0,0,.65)] landscape:left-auto landscape:right-0 landscape:top-0 landscape:h-auto landscape:max-h-none landscape:w-[min(420px,55dvw)] landscape:rounded-none landscape:border-l"
+        >
+          <div
+            {...sheetDrag}
+            className="flex shrink-0 cursor-grab touch-none select-none items-center justify-between px-3 py-2 active:cursor-grabbing"
+            aria-label={t("misc.close")}
+          >
             <span className="mx-auto h-1 w-10 rounded-full bg-[#2a3546] landscape:hidden" aria-hidden />
             <button
               onClick={() => setPanel("none")}
               aria-label={t("misc.close")}
-              className="ml-auto flex h-9 w-9 items-center justify-center rounded-full bg-[#1c2430] text-zinc-200"
+              className="ml-auto flex h-11 w-11 items-center justify-center rounded-full bg-[#1c2430] text-zinc-200"
             >
               <X className="h-4 w-4" />
             </button>
