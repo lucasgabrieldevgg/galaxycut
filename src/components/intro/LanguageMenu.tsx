@@ -14,34 +14,28 @@
 import { useEffect, useState } from "react";
 import { LANGUAGES, useLang, useT, type LangId } from "@/lib/editor/i18n";
 
-const LS_KEY = "galaxycut_lang_v1";
 
-export function LanguageMenu({ introDone }: { introDone: boolean }) {
+export function LanguageMenu() {
   const t = useT();
   const lang = useLang((s) => s.lang);
   const setLang = useLang((s) => s.setLang); // já salva no localStorage + <html lang>
   const [open, setOpen] = useState(false);
-  const [firstOpen] = useState(() => {
-    try { return !localStorage.getItem(LS_KEY); } catch { return false; }
-  });
+  // Sem abertura automática pós-intro: o app já tem a tela de idioma.
+  // Este diálogo só abre pelo botão do header / Configurações.
 
+  // O botão globo mora no header (LanguageButton, ao lado de GitHub/
+  // Configurações) — nunca flutuando sobre a logo. Ele pede a abertura
+  // do menu por evento; aqui só o diálogo.
   useEffect(() => {
-    if (!introDone || !firstOpen) return;
-    const id = setTimeout(() => setOpen(true), 420); // sobe depois da explosão
-    return () => clearTimeout(id);
-  }, [introDone, firstOpen]);
+    const onOpen = () => setOpen((v) => !v);
+    window.addEventListener("galaxycut:open-language", onOpen);
+    return () => window.removeEventListener("galaxycut:open-language", onOpen);
+  }, []);
 
   const choose = (l: LangId) => { setLang(l); setOpen(false); };
 
   return (
     <>
-      <button type="button" aria-label={t("intro.language")} onClick={() => setOpen((v) => !v)}
-        style={{ position: "absolute", top: 20, left: 22, zIndex: 61, borderRadius: 999,
-          padding: "9px 16px", fontSize: 13, fontWeight: 600, cursor: "pointer",
-          background: "rgba(255,255,255,.07)", color: "inherit",
-          border: "1px solid rgba(255,255,255,.14)", backdropFilter: "blur(10px)" }}>
-        🌐 {lang.toUpperCase()}
-      </button>
       {open && (
         <div role="dialog" aria-label={t("intro.langTitle")}
           style={{ position: "absolute", left: "50%", bottom: "9%", transform: "translateX(-50%)",
@@ -67,5 +61,19 @@ export function LanguageMenu({ introDone }: { introDone: boolean }) {
         </div>
       )}
     </>
+  );
+}
+
+/** Botão globo em fluxo (header da home, ao lado de GitHub/Configurações).
+ *  Nunca absoluto/flutuante: não cobre logo nem outros botões. */
+export function LanguageButton() {
+  const t = useT();
+  const lang = useLang((s) => s.lang);
+  return (
+    <button type="button" aria-label={t("intro.language")} title={t("intro.language")}
+      onClick={() => window.dispatchEvent(new Event("galaxycut:open-language"))}
+      className="flex h-8 items-center gap-1 rounded-lg px-2 text-[12px] font-semibold text-zinc-400 transition hover:bg-[#141a24] hover:text-zinc-200">
+      🌐 {lang.toUpperCase()}
+    </button>
   );
 }

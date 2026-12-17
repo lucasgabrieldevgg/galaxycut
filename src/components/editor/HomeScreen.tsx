@@ -29,6 +29,7 @@ import { UpdateDialog, useUpdatePrompt } from "./UpdateDialog";
 import { FloatMenu, MenuItem } from "./ClipMenu";
 import { Star, MonitorDown } from "lucide-react";
 import { BrandLogo } from "./BrandLogo";
+import { LanguageButton } from "@/components/intro/LanguageMenu";
 
 function fmtDur(d: number) {
   if (!d || d <= 0) return "—";
@@ -144,8 +145,9 @@ export function HomeScreen({ onOpen, onNew }: { onOpen: (id: string) => void; on
           </div>
           <span className="ml-1 rounded border border-[var(--gc-accent-40)] px-1.5 py-px font-mono text-[9px] font-semibold text-[var(--gc-accent)]">v{APP_VERSION}</span>
           <div className="ml-auto flex items-center gap-1.5">
+            <LanguageButton />
             <a
-              href="https://github.com/lucasgabrieldevgg/galaxycut"
+              href="https://github.com/lucsdevgg/galaxycut"
               target="_blank"
               rel="noreferrer"
               className="flex h-8 w-8 items-center justify-center rounded-lg text-zinc-500 transition hover:bg-[#141a24] hover:text-zinc-200"
@@ -195,7 +197,7 @@ export function HomeScreen({ onOpen, onNew }: { onOpen: (id: string) => void; on
                 <p className="text-[11px] leading-relaxed text-zinc-500">{t("home.downloadAppHint")}</p>
               </div>
               <a
-                href="https://github.com/lucasgabrieldevgg/galaxycut/releases/latest"
+                href="https://github.com/lucsdevgg/galaxycut/releases/latest"
                 target="_blank"
                 rel="noreferrer"
                 className="shrink-0 rounded-lg bg-[var(--gc-accent)] px-4 py-2 text-[12px] font-bold text-black transition hover:bg-[var(--gc-accent-hover)]"
@@ -338,7 +340,7 @@ export function HomeScreen({ onOpen, onNew }: { onOpen: (id: string) => void; on
           )}
           {/* um empurrãozinho de estrela — quem gosta, brilha */}
           <a
-            href="https://github.com/lucasgabrieldevgg/galaxycut"
+            href="https://github.com/lucsdevgg/galaxycut"
             target="_blank"
             rel="noreferrer"
             className="group flex items-center gap-1.5 rounded-lg border border-amber-500/25 bg-amber-500/[0.06] px-3 py-1.5 text-[11px] text-amber-300/90 transition hover:border-amber-400/50 hover:text-amber-200"

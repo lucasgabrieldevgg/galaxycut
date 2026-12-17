@@ -127,11 +127,11 @@ export function UpdateDialog() {
             💡 <strong>Atualização sem desinstalar:</strong> Seus projetos e configurações salvos continuam intactos.
           </p>
           <div className="flex items-center justify-between gap-2 rounded border border-[#1e293b] bg-[#090d14] px-2 py-1 font-mono text-[10px] text-zinc-300">
-            <span className="truncate">wget -qO- https://raw.githubusercontent.com/lucasgabrieldevgg/galaxycut/main/scripts/update.sh | bash</span>
+            <span className="truncate">wget -qO- https://raw.githubusercontent.com/lucsdevgg/galaxycut/main/scripts/update.sh | bash</span>
             <button
               type="button"
               onClick={() => {
-                navigator.clipboard.writeText("wget -qO- https://raw.githubusercontent.com/lucasgabrieldevgg/galaxycut/main/scripts/update.sh | bash");
+                navigator.clipboard.writeText("wget -qO- https://raw.githubusercontent.com/lucsdevgg/galaxycut/main/scripts/update.sh | bash");
                 toast.success(tr("msg.cmdCopied"));
               }}
               className="shrink-0 text-[var(--gc-accent)] hover:underline font-sans text-[10px]"

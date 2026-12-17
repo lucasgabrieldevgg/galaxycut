@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import dynamic from "next/dynamic";
 import { GalaxyIntro } from "@/components/intro/GalaxyIntro";
 import { LanguageMenu } from "@/components/intro/LanguageMenu";
@@ -18,25 +18,16 @@ const GalaxyCutApp = dynamic(() => import("@/components/editor/GalaxyCutApp").th
 });
 
 export default function Page() {
-  // Intro glass: só landing, 1x/sessão, nunca em link compartilhado (#s=).
-  // O app carrega por baixo; a intro nunca segura a entrada (Skip/Esc saem).
-  const [introDone, setIntroDone] = useState(true);
-  useEffect(() => {
-    try {
-      const shared = window.location.hash.includes("s=");
-      const seen = sessionStorage.getItem("galaxycut_intro_seen");
-      if (!shared && !seen) setIntroDone(false);
-    } catch { /* sem storage: sem intro, app direto */ }
-  }, []);
-  const finishIntro = () => {
-    try { sessionStorage.setItem("galaxycut_intro_seen", "1"); } catch { /* noop */ }
-    setIntroDone(true);
-  };
+  // Intro v2 repete em TODA entrada (pedido do Lucas); Skip/Esc saem na
+  // hora e o app carrega por baixo, direto na tela do app — sem menu de
+  // idioma depois da intro (o app já tem a tela de idioma).
+  const [introDone, setIntroDone] = useState(false);
+  const finishIntro = () => setIntroDone(true);
   return (
     <>
       <GalaxyCutApp />
       {!introDone && <GalaxyIntro ready onDone={finishIntro} />}
-      <LanguageMenu introDone={introDone} />
+      <LanguageMenu />
     </>
   );
 }

@@ -23,7 +23,7 @@ function GithubIcon({ className = "h-4 w-4" }: { className?: string }) {
   );
 }
 
-const REPO = "lucasgabrieldevgg/galaxycut";
+const REPO = "lucsdevgg/galaxycut";
 const FEEDBACK_URL = "https://galaxycut.vercel.app/api/feedback";
 
 export function FeedbackDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (v: boolean) => void }) {
