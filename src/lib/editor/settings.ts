@@ -36,6 +36,8 @@ export interface AppSettings {
   /** Pixabay via proxy do app: OPT-IN — desmarcado por padrão; a pessoa
    *  marca, lê o aviso (limite compartilhado) e confirma pra ativar. */
   pixabayOptIn: boolean;
+  /** sons da intro (clique + whoosh) — ligado por padrão */
+  introSound: boolean;
   /** verificador de atualização automático (mostra changelog quando sai versão nova) */
   autoUpdateCheck: boolean;
   /** autosave em DISCO (app de desktop): intervalo em minutos (0 = desligado) */
@@ -86,6 +88,7 @@ function load(): Partial<AppSettings> {
       guidedShortDone: parsed.guidedShortDone ?? false,
       marqueeMode: parsed.marqueeMode ?? "mouse",
       pixabayOptIn: parsed.pixabayOptIn ?? false,
+      introSound: parsed.introSound ?? true,
     };
   } catch {
     return {};
@@ -116,6 +119,7 @@ function persist(s: AppSettings) {
         guidedShortDone: s.guidedShortDone,
         marqueeMode: s.marqueeMode,
         pixabayOptIn: s.pixabayOptIn,
+        introSound: s.introSound,
       })
     );
   } catch {
@@ -145,6 +149,7 @@ export const useSettings = create<AppSettings>((set, get) => ({
   guidedShortDone: false,
   marqueeMode: "mouse",
   pixabayOptIn: false,
+  introSound: true,
   ...boot,
   set: (patch) => {
     set(patch as AppSettings);
