@@ -19,13 +19,13 @@ try {
   autoUpdater = require("electron-updater").autoUpdater;
   autoUpdater.autoDownload = true; // baixa em 2º plano assim que acha
   autoUpdater.autoInstallOnAppQuit = true; // se fechar sem responder, instala na saída
-  autoUpdater.setFeedURL({ provider: "github", owner: "lucasgabrieldevgg", repo: "galaxycut" });
+  autoUpdater.setFeedURL({ provider: "github", owner: "lucsdevgg", repo: "galaxycut" });
 } catch (e) {
   log("electron-updater indisponível (dev?):", String(e));
 }
 
-const UPDATE_FEED = "https://github.com/lucasgabrieldevgg/galaxycut/releases/latest/download/latest.json";
-const GITHUB_RELEASES = "https://github.com/lucasgabrieldevgg/galaxycut";
+const UPDATE_FEED = "https://github.com/lucsdevgg/galaxycut/releases/latest/download/latest.json";
+const GITHUB_RELEASES = "https://github.com/lucsdevgg/galaxycut";
 
 // ---------- pastas ----------
 const userData = app.getPath("userData");

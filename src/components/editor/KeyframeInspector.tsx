@@ -181,6 +181,7 @@ export function KeyframeInspector({ clip }: { clip: Clip }) {
               <span className="font-mono text-[10px] text-amber-300">{Math.round((currentKf.scale ?? clip.scale) * 100)}%</span>
             </div>
             <Slider
+              aria-label="Zoom / Escala"
               value={[currentKf.scale ?? clip.scale]}
               min={0.1}
               max={4}
@@ -197,6 +198,7 @@ export function KeyframeInspector({ clip }: { clip: Clip }) {
                 <span className="font-mono text-zinc-300">{(currentKf.x ?? clip.x).toFixed(2)}</span>
               </div>
               <Slider
+                aria-label="Posição X"
                 value={[currentKf.x ?? clip.x]}
                 min={-1}
                 max={1}
@@ -211,6 +213,7 @@ export function KeyframeInspector({ clip }: { clip: Clip }) {
                 <span className="font-mono text-zinc-300">{(currentKf.y ?? clip.y).toFixed(2)}</span>
               </div>
               <Slider
+                aria-label="Posição Y"
                 value={[currentKf.y ?? clip.y]}
                 min={-1}
                 max={1}
@@ -228,6 +231,7 @@ export function KeyframeInspector({ clip }: { clip: Clip }) {
                 <span className="font-mono text-zinc-300">{Math.round(currentKf.rotation ?? clip.rotation)}°</span>
               </div>
               <Slider
+                aria-label="Rotação"
                 value={[currentKf.rotation ?? clip.rotation]}
                 min={-180}
                 max={180}
@@ -242,6 +246,7 @@ export function KeyframeInspector({ clip }: { clip: Clip }) {
                 <span className="font-mono text-zinc-300">{Math.round((currentKf.opacity ?? clip.opacity) * 100)}%</span>
               </div>
               <Slider
+                aria-label="Opacidade"
                 value={[currentKf.opacity ?? clip.opacity]}
                 min={0}
                 max={1}
@@ -261,7 +266,7 @@ export function KeyframeInspector({ clip }: { clip: Clip }) {
               value={currentKf.easing || "easeInOut"}
               onValueChange={(v) => updateCurrentKfProp({ easing: v as KeyframeEasing })}
             >
-              <SelectTrigger className="h-7 border-[#2a3546] bg-[#121722] text-[11px] text-zinc-200">
+              <SelectTrigger aria-label="Curva de Movimento (Easing)" className="h-7 border-[#2a3546] bg-[#121722] text-[11px] text-zinc-200">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent className="border-[#232d3d] bg-[#121722] text-zinc-200">

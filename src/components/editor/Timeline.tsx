@@ -15,7 +15,7 @@ import { useProject, usePlayback, findFreeSlot } from "@/lib/editor/store";
 import { useSettings, PLAYHEAD_MODES, PlayheadMode } from "@/lib/editor/settings";
 import { useComboLabel } from "@/lib/editor/shortcuts";
 import { engine } from "@/lib/editor/playback";
-import { Clip, Track, TRANSITIONS, TransitionType, aspectDiff, clipEnd, DEFAULT_AUDIO_FILTERS, retimeClipContent, sliceClip } from "@/lib/editor/types";
+import { Clip, Track, TRANSITIONS, TransitionType, aspectDiff, clipEnd, DEFAULT_AUDIO_FILTERS, fmtTime, retimeClipContent, sliceClip } from "@/lib/editor/types";
 import { toast } from "sonner";
 import { registry } from "@/lib/editor/media";
 import { gcDrag } from "@/lib/editor/dnd";
@@ -736,6 +736,7 @@ export function Timeline() {
             variant="ghost"
             size="sm"
             className="h-7 gap-1 px-2 text-xs text-zinc-300 hover:bg-[#1c2430]"
+            aria-label={t("tl.cut")}
             onClick={() => {
               useProject.getState().splitAt(usePlayback.getState().playhead);
               engine.markDirty();
@@ -749,6 +750,7 @@ export function Timeline() {
             className="h-7 gap-1 px-2 text-xs text-zinc-300 hover:bg-[#1c2430]"
             disabled={!selectedId}
             title={t("tl.duplicate")}
+            aria-label={t("tl.duplicate")}
             onClick={() => selectedId && useProject.getState().duplicateClip(selectedId)}
           >
             <Copy className="h-3.5 w-3.5" /> <span className="max-[1249px]:hidden">{t("tl.duplicate")}</span>
@@ -758,6 +760,7 @@ export function Timeline() {
             size="sm"
             className="h-7 gap-1 px-2 text-xs text-zinc-300 hover:bg-[#1c2430]"
             disabled={!selectedId && !selectedIds.length}
+            aria-label={t("tl.delete")}
             onClick={() => {
               const st = useProject.getState();
               if (st.selectedIds.length > 1) {
@@ -778,6 +781,7 @@ export function Timeline() {
             className={`h-7 gap-1 px-2 text-xs text-zinc-300 hover:bg-[#1c2430]`}
             onClick={() => setSilenceOpen(true)}
             title={t("tl.silenceHint")}
+            aria-label={t("tl.silence")}
           >
             <AudioWaveform className="h-3.5 w-3.5 text-[var(--gc-accent)]" /> <span className="max-[1399px]:hidden">{t("tl.silence")}</span>
           </Button>
@@ -787,9 +791,10 @@ export function Timeline() {
             size="sm"
             className="h-7 gap-1 px-2 text-xs text-zinc-300 hover:bg-[#1c2430]"
             onClick={() => setBatchAudioOpen(true)}
-            title="Melhorar áudio em lote / Filtros de estúdio estilo OBS Studio"
+            title={t("a11y.batchAudio")}
+            aria-label={t("a11y.batchAudioShort")}
           >
-            <Wand2 className="h-3.5 w-3.5 text-[var(--gc-accent)]" /> <span className="max-[1399px]:hidden">Melhorar Áudio em Lote</span>
+            <Wand2 className="h-3.5 w-3.5 text-[var(--gc-accent)]" /> <span className="max-[1399px]:hidden">{t("a11y.batchAudioShort")}</span>
           </Button>
           {/* vassoura: exclusor de todos os clipes de áudio sem som */}
           <Button
@@ -803,6 +808,7 @@ export function Timeline() {
               if (n) toast.success(tr("tl.broomDone", { n }), { description: tr("tl.broomDoneDesc") });
             }}
             title={t("tl.broomHint")}
+            aria-label={t("tl.broom")}
           >
             <Eraser className="h-3.5 w-3.5 text-amber-400" /> <span className="max-[1399px]:hidden">{t("tl.broom")}</span>{silentCount ? ` (${silentCount})` : ""}
           </Button>
@@ -814,6 +820,7 @@ export function Timeline() {
             className="h-7 gap-1 px-2 text-xs text-zinc-300 hover:bg-[#1c2430]"
             onClick={() => setJoinOpen(true)}
             title={t("tl.joinHint")}
+            aria-label={t("tl.join")}
           >
             <Combine className="h-3.5 w-3.5 text-sky-400" /> <span className="max-[1399px]:hidden">{t("tl.join")}</span>
           </Button>
@@ -823,6 +830,8 @@ export function Timeline() {
             size="sm"
             className={`h-7 gap-1 px-2 text-xs ${snapOn ? "bg-[var(--gc-accent-15)] text-[var(--gc-accent)] hover:bg-[var(--gc-accent-25)]" : "text-zinc-400 hover:bg-[#1c2430]"}`}
             title={t("tl.snap")}
+            aria-label={t("tl.snap")}
+            aria-pressed={snapOn}
             onClick={() => setSettings({ snapEnabled: !snapOn })}
           >
             <Magnet className="h-3.5 w-3.5" /> <span className="max-[1099px]:hidden">{t("tl.snap")}</span>
@@ -836,6 +845,7 @@ export function Timeline() {
                 size="sm"
                 className="h-7 gap-1 px-2 text-xs text-zinc-300 hover:bg-[#1c2430]"
                 title={t("tl.playheadMode")}
+                aria-label={t("tl.playheadMode")}
               >
                 <ArrowUpDown className="h-3.5 w-3.5 text-amber-400" />
                 <span className="max-[1099px]:hidden">{tr(`pm.${PLAYHEAD_MODES.find((m) => m.id === playheadMode)?.id ?? "free"}`)}</span>
@@ -858,7 +868,7 @@ export function Timeline() {
           {/* adicionar faixa */}
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
-              <Button variant="ghost" size="sm" className="h-7 gap-1 px-2 text-xs text-zinc-300 hover:bg-[#1c2430]">
+              <Button variant="ghost" size="sm" aria-label={t("tl.track")} className="h-7 gap-1 px-2 text-xs text-zinc-300 hover:bg-[#1c2430]">
                 <Plus className="h-3.5 w-3.5" /> <span className="max-[1099px]:hidden">{t("tl.track")}</span>
               </Button>
             </DropdownMenuTrigger>
@@ -880,6 +890,7 @@ export function Timeline() {
               className="h-7 gap-1 px-2 text-xs text-amber-400 hover:bg-amber-400/10"
               onClick={() => setShowTrackTip(true)}
               title={t("tl.tipTitle")}
+              aria-label={t("tl.tipBtn")}
             >
               <Sparkles className="h-3.5 w-3.5" /> <span className="max-[1099px]:hidden">{t("tl.tipBtn")}</span>
             </Button>
@@ -924,8 +935,9 @@ export function Timeline() {
           </div>
           <button
             onClick={() => setShowTrackTip(false)}
-            className="ml-2 rounded p-1 text-zinc-500 hover:bg-[#1c2430] hover:text-zinc-300"
+            className="ml-2 grid h-6 w-6 shrink-0 place-items-center rounded text-zinc-500 hover:bg-[#1c2430] hover:text-zinc-300"
             title={t("tl.closeTip")}
+            aria-label={t("tl.closeTip")}
           >
             <X className="h-3.5 w-3.5" />
           </button>
@@ -1028,27 +1040,33 @@ export function Timeline() {
                     ] as MenuItem[]}
                   >
                     <div
-                      className="sticky left-0 z-40 flex shrink-0 cursor-context-menu items-center gap-1 border-r border-[#1c2430] bg-[#0e1320] px-2"
+                      className="sticky left-0 z-40 flex shrink-0 cursor-context-menu items-center gap-0.5 border-r border-[#1c2430] bg-[#0e1320] px-1"
                       style={{ width: headerW() }}
                       title={t("tm.options")}
                     >
-                      <span className="flex-1 truncate text-[10px] font-medium text-zinc-400">{track.name}</span>
+                      <span className="min-w-0 flex-1 truncate text-[10px] font-medium text-zinc-400 max-[479px]:hidden">{track.name}</span>
                       {track.kind !== "text" && (
                         <button
-                          className={`rounded p-0.5 ${track.muted ? "text-amber-500" : "text-zinc-600 hover:text-zinc-400"}`}
+                          type="button"
+                          className={`flex h-7 w-7 shrink-0 items-center justify-center rounded ${track.muted ? "text-amber-500" : "text-zinc-500 hover:text-zinc-300"}`}
                           onClick={() => useProject.getState().toggleTrack(track.id, "muted")}
                           title={track.muted ? t("tm.unmuteShort") : t("tm.muteShort")}
+                          aria-label={`${track.muted ? t("tm.unmute") : t("tm.mute")}: ${track.name}`}
+                          aria-pressed={!!track.muted}
                         >
-                          {track.muted ? <VolumeX className="h-3 w-3" /> : <Volume2 className="h-3 w-3" />}
+                          {track.muted ? <VolumeX className="h-3.5 w-3.5" /> : <Volume2 className="h-3.5 w-3.5" />}
                         </button>
                       )}
                       {track.kind !== "audio" && (
                         <button
-                          className={`rounded p-0.5 ${track.hidden ? "text-red-500" : "text-zinc-600 hover:text-zinc-400"}`}
+                          type="button"
+                          className={`flex h-7 w-7 shrink-0 items-center justify-center rounded ${track.hidden ? "text-red-500" : "text-zinc-500 hover:text-zinc-300"}`}
                           onClick={() => useProject.getState().toggleTrack(track.id, "hidden")}
                           title={track.hidden ? t("tm.show") : t("tm.hide")}
+                          aria-label={`${track.hidden ? t("tm.show") : t("tm.hide")}: ${track.name}`}
+                          aria-pressed={!!track.hidden}
                         >
-                          {track.hidden ? <EyeOff className="h-3 w-3" /> : <Eye className="h-3 w-3" />}
+                          {track.hidden ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
                         </button>
                       )}
                     </div>
@@ -1384,6 +1402,7 @@ function TransitionJunction({
               min={0.1}
               max={Math.min(2, right.duration * 0.9, left.duration * 0.9)}
               step={0.05}
+              aria-label={tr("ins.duration")}
               onValueChange={(v) => useProject.getState().updateClip(right.id, { transitionIn: { ...trans, duration: v[0] } }, { history: false })}
             />
           </div>
@@ -1395,6 +1414,21 @@ function TransitionJunction({
 
 function PlayheadMarker({ zoom, onScrub }: { zoom: number; onScrub: (e: React.PointerEvent) => void }) {
   const playhead = usePlayback((s) => s.playhead);
+  const duration = usePlayback((s) => s.duration);
+  const onKeyDown = (e: React.KeyboardEvent) => {
+    const step = e.shiftKey ? 10 : 1;
+    let next: number | null = null;
+    if (e.key === "ArrowRight" || e.key === "ArrowUp") next = playhead + step;
+    else if (e.key === "ArrowLeft" || e.key === "ArrowDown") next = playhead - step;
+    else if (e.key === "PageUp") next = playhead + 10;
+    else if (e.key === "PageDown") next = playhead - 10;
+    else if (e.key === "Home") next = 0;
+    else if (e.key === "End") next = duration;
+    if (next === null) return;
+    e.preventDefault();
+    e.stopPropagation();
+    engine.seek(Math.max(0, Math.min(duration, next)));
+  };
   return (
     <div
       className="pointer-events-none absolute inset-y-0 z-30 w-0"
@@ -1407,9 +1441,16 @@ function PlayheadMarker({ zoom, onScrub }: { zoom: number; onScrub: (e: React.Po
       <div
         data-no-marquee
         role="slider"
-        aria-label="Playhead"
-        className="pointer-events-auto absolute -top-1 left-0 h-12 w-10 -translate-x-1/2 cursor-ew-resize touch-none"
+        tabIndex={0}
+        aria-label={tr("a11y.playhead")}
+        aria-orientation="horizontal"
+        aria-valuemin={0}
+        aria-valuemax={Math.round(duration * 100) / 100}
+        aria-valuenow={Math.round(Math.min(playhead, duration) * 100) / 100}
+        aria-valuetext={`${fmtTime(playhead)} / ${fmtTime(duration)}`}
+        className="pointer-events-auto absolute -top-1 left-0 h-12 w-10 -translate-x-1/2 cursor-ew-resize touch-none rounded outline-none focus-visible:outline-2 focus-visible:outline-red-400"
         onPointerDown={(e) => { e.stopPropagation(); onScrub(e); }}
+        onKeyDown={onKeyDown}
       />
     </div>
   );
@@ -1783,17 +1824,17 @@ function ClipContent({
         <span className="ml-auto tabular-nums opacity-70">{(Math.round(clip.duration * 10) / 10).toFixed(1)}s</span>
         {clip.enhance && <Wand2 className="h-2.5 w-2.5 text-[var(--gc-accent)]" />}
         {clip.keyframes && clip.keyframes.length > 0 && (
-          <span className="flex items-center gap-0.5 rounded-sm bg-amber-500/25 px-0.5 text-[8px] font-bold leading-none text-amber-300" title={`${clip.keyframes.length} losangos (keyframes ◆)`}>
+          <span className="flex items-center gap-0.5 rounded-sm bg-amber-500/25 px-0.5 text-[8px] font-bold leading-none text-amber-300" title={tr("a11y.kfCount", { n: clip.keyframes.length })}>
             <span className="text-[7px]">◆</span>{clip.keyframes.length}
           </span>
         )}
         {clip.animation && (clip.animation.inType || clip.animation.outType || clip.animation.comboType) && (
-          <span className="flex items-center gap-0.5 rounded-sm bg-[var(--gc-accent-25)] px-0.5 text-[8px] font-bold leading-none text-[var(--gc-accent-text)]" title="Animação ativa">
+          <span className="flex items-center gap-0.5 rounded-sm bg-[var(--gc-accent-25)] px-0.5 text-[8px] font-bold leading-none text-[var(--gc-accent-text)]" title={tr("a11y.animActive")}>
             <Wand2 className="h-2 w-2" />anim
           </span>
         )}
         {clip.effects && clip.effects.filter((e) => e.enabled).length > 0 && (
-          <span className="flex items-center gap-0.5 rounded-sm bg-emerald-500/25 px-0.5 text-[8px] font-bold leading-none text-emerald-300" title={`${clip.effects.filter((e) => e.enabled).length} efeitos visuais`}>
+          <span className="flex items-center gap-0.5 rounded-sm bg-emerald-500/25 px-0.5 text-[8px] font-bold leading-none text-emerald-300" title={tr("a11y.fxCount", { n: clip.effects.filter((e) => e.enabled).length })}>
             <Sparkles className="h-2 w-2" />{clip.effects.filter((e) => e.enabled).length}fx
           </span>
         )}
@@ -1819,7 +1860,7 @@ function ClipContent({
               key={k.id}
               className="absolute top-0 h-2 w-2 -translate-x-1/2 rotate-45 border border-amber-300 bg-amber-400 shadow-[0_0_4px_#f59e0b]"
               style={{ left: `${(k.time / clip.duration) * 100}%` }}
-              title={`Losango ◆ aos ${k.time.toFixed(2)}s`}
+              title={tr("a11y.kfAt", { s: k.time.toFixed(2) })}
             />
           ))}
         </div>
@@ -1837,7 +1878,7 @@ function ClipContent({
                 key={`eff-range-${eff.id}`}
                 className="absolute top-0 h-1 rounded-sm bg-emerald-400 shadow-[0_0_4px_#10b981]"
                 style={{ left: `${leftPct}%`, width: `${widthPct}%` }}
-                title={`Efeito ativo de ${effStart.toFixed(1)}s a ${(effStart + effDur).toFixed(1)}s`}
+                title={tr("a11y.fxRange", { a: effStart.toFixed(1), b: (effStart + effDur).toFixed(1) })}
               />
             );
           })}

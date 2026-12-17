@@ -7,7 +7,7 @@
 // vira Serverless Function na Vercel sem participar do bundle do editor
 // (o app Electron chama por URL absoluta).
 
-const REPO = "lucasgabrieldevgg/galaxycut";
+const REPO = "lucsdevgg/galaxycut";
 
 /**
  * M-12: o texto do feedback vai pra uma issue pública com o token do dono.

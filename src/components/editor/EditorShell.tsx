@@ -33,7 +33,6 @@ const ExportDialog = dynamic(() => import("./ExportDialog").then((m) => m.Export
 const TransformVoiceDialog = dynamic(() => import("./TransformVoiceDialog").then((m) => m.TransformVoiceDialog), { ssr: false });
 const TrimDialog = dynamic(() => import("./TrimDialog").then((m) => m.TrimDialog), { ssr: false });
 const CaptionSearchDialog = dynamic(() => import("./CaptionSearchDialog").then((m) => m.CaptionSearchDialog), { ssr: false });
-const ShortsWizardDialog = dynamic(() => import("./ShortsWizardDialog").then((m) => m.ShortsWizardDialog), { ssr: false });
 const GuidedShort = dynamic(() => import("./GuidedShort").then((m) => m.GuidedShort), { ssr: false });
 const TemplatesDialog = dynamic(() => import("./TemplatesDialog").then((m) => m.TemplatesDialog), { ssr: false });
 const TtsDialog = dynamic(() => import("./TtsDialog").then((m) => m.TtsDialog), { ssr: false });
@@ -46,12 +45,12 @@ export function EditorShell({ onExit }: { onExit: () => void }) {
   const [transformOpen, setTransformOpen] = useState(false);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [captionSearchOpen, setCaptionSearchOpen] = useState(false);
-  const [wizardOpen, setWizardOpen] = useState(false);
   const [guidedOpen, setGuidedOpen] = useState(false);
   const [templatesOpen, setTemplatesOpen] = useState(false);
   const [ttsOpen, setTtsOpen] = useState(false);
   const [beatOpen, setBeatOpen] = useState(false);
   const hasClip = useProject((s) => !!s.selectedId);
+  const projectName = useProject((s) => s.project.name);
   const isMobile = useIsMobile();
   // o projeto (e as mídias do IndexedDB) já foi carregado pela home antes de chegar aqui
 
@@ -133,7 +132,6 @@ export function EditorShell({ onExit }: { onExit: () => void }) {
     const fire = (name: string, detail?: unknown) =>
       window.dispatchEvent(new CustomEvent(name, { detail }));
     switch (id) {
-      case "shortsWizard": setWizardOpen(true); break;
       case "guidedShort": setGuidedOpen(true); break;
       case "templates": setTemplatesOpen(true); break;
       case "tts": setTtsOpen(true); break;
@@ -178,7 +176,6 @@ export function EditorShell({ onExit }: { onExit: () => void }) {
   useEffect(() => {
     const map: Record<string, () => void> = {
       "galaxycut:openpalette": () => setPaletteOpen(true),
-      "galaxycut:openshortswizard": () => setWizardOpen(true),
       "galaxycut:openguided": () => setGuidedOpen(true),
       "galaxycut:opentemplates": () => setTemplatesOpen(true),
       "galaxycut:opentts": () => setTtsOpen(true),
@@ -378,21 +375,21 @@ export function EditorShell({ onExit }: { onExit: () => void }) {
         <ResizablePanel defaultSize={58} minSize={38}>
           <ResizablePanelGroup direction="horizontal">
             <ResizablePanel defaultSize={21} minSize={15} maxSize={34} className="min-h-0">
-              <div className="gc-panel-in h-full" data-tutorial="media"><MediaPanel /></div>
+              <div className="gc-panel-in h-full" data-tutorial="media" role="region" aria-label={t("mp.media")}><MediaPanel /></div>
             </ResizablePanel>
             <ResizableHandle className="bg-[#1c2430]" />
             <ResizablePanel defaultSize={51} minSize={30} className="min-h-0">
-              <div className="gc-panel-in h-full" data-tutorial="preview" style={{ "--gc-delay": "60ms" } as CSSProperties}><PreviewStage canvasRef={canvasRef} /></div>
+              <div className="gc-panel-in h-full" data-tutorial="preview" role="region" aria-label={t("pv.preview")} style={{ "--gc-delay": "60ms" } as CSSProperties}><PreviewStage canvasRef={canvasRef} /></div>
             </ResizablePanel>
             <ResizableHandle className="bg-[#1c2430]" />
             <ResizablePanel defaultSize={28} minSize={18} maxSize={40} className="min-h-0">
-              <div className="gc-panel-in h-full" data-tutorial="inspector" style={{ "--gc-delay": "120ms" } as CSSProperties}><Inspector /></div>
+              <div className="gc-panel-in h-full" data-tutorial="inspector" role="region" aria-label={t("ed.props")} style={{ "--gc-delay": "120ms" } as CSSProperties}><Inspector /></div>
             </ResizablePanel>
           </ResizablePanelGroup>
         </ResizablePanel>
         <ResizableHandle className="bg-[#1c2430]" />
         <ResizablePanel defaultSize={42} minSize={18} className="min-h-0">
-          <div className="gc-panel-in h-full" data-tutorial="timeline" style={{ "--gc-delay": "180ms" } as CSSProperties}><Timeline /></div>
+          <div className="gc-panel-in h-full" data-tutorial="timeline" role="region" aria-label={t("tl.timeline")} style={{ "--gc-delay": "180ms" } as CSSProperties}><Timeline /></div>
         </ResizablePanel>
       </ResizablePanelGroup>
     </div>
@@ -400,6 +397,7 @@ export function EditorShell({ onExit }: { onExit: () => void }) {
 
   return (
     <div className="gc-editor gc-fade-in flex gc-h-dvh flex-col overflow-hidden bg-[#080b11] text-zinc-200">
+      <h1 className="sr-only">{projectName ? `GalaxyCut — ${projectName}` : "GalaxyCut"}</h1>
       <TopBar onExport={() => setExportOpen(true)} onExit={onExit} />
       <main className="min-h-0 flex-1">{editor}</main>
       <ExportDialog open={exportOpen} onOpenChange={setExportOpen} />
@@ -407,7 +405,6 @@ export function EditorShell({ onExit }: { onExit: () => void }) {
       <TrimDialog />
       <CommandPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} onRun={runCommand} hasClip={hasClip} />
       {captionSearchOpen && <CaptionSearchDialog open={captionSearchOpen} onClose={() => setCaptionSearchOpen(false)} />}
-      {wizardOpen && <ShortsWizardDialog open={wizardOpen} onClose={() => setWizardOpen(false)} />}
       {guidedOpen && <GuidedShort open={guidedOpen} onClose={() => setGuidedOpen(false)} />}
       {templatesOpen && <TemplatesDialog open={templatesOpen} onClose={() => setTemplatesOpen(false)} />}
       {ttsOpen && <TtsDialog open={ttsOpen} onClose={() => setTtsOpen(false)} />}
@@ -499,6 +496,10 @@ function MobileLayout({ canvasRef }: { canvasRef: React.RefObject<HTMLCanvasElem
 
       {panel !== "none" && (
         <div
+          id="gc-mobile-sheet"
+          role="dialog"
+          aria-modal="false"
+          aria-label={panel === "media" ? t("mp.media") : t("ed.props")}
           data-sheet={panel}
           style={{
             transform: dragOff
@@ -511,7 +512,6 @@ function MobileLayout({ canvasRef }: { canvasRef: React.RefObject<HTMLCanvasElem
           <div
             {...sheetDrag}
             className="flex shrink-0 cursor-grab touch-none select-none items-center justify-between px-3 py-2 active:cursor-grabbing"
-            aria-label={t("misc.close")}
           >
             <span className="mx-auto h-1 w-10 rounded-full bg-[#2a3546] landscape:hidden" aria-hidden />
             <button
@@ -532,13 +532,13 @@ function MobileLayout({ canvasRef }: { canvasRef: React.RefObject<HTMLCanvasElem
         aria-label="Editor"
         className="relative z-[70] flex shrink-0 items-stretch gap-1 border-t border-[#1c2430] bg-[#0a0e15] px-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] pt-1.5"
       >
-        <button onClick={() => setPanel((p) => (p === "media" ? "none" : "media"))} className={navBtn(panel === "media")} aria-pressed={panel === "media"} data-tutorial="media">
+        <button onClick={() => setPanel((p) => (p === "media" ? "none" : "media"))} className={navBtn(panel === "media")} aria-expanded={panel === "media"} aria-controls="gc-mobile-sheet" data-tutorial="media">
           <Clapperboard className="h-5 w-5" /> {t("mp.media")}
         </button>
         <button onClick={() => setPanel("none")} className={navBtn(panel === "none")} aria-pressed={panel === "none"}>
           <Film className="h-5 w-5" /> {t("tl.timeline")}
         </button>
-        <button onClick={() => setPanel((p) => (p === "inspector" ? "none" : "inspector"))} className={navBtn(panel === "inspector")} aria-pressed={panel === "inspector"} data-tutorial="inspector">
+        <button onClick={() => setPanel((p) => (p === "inspector" ? "none" : "inspector"))} className={navBtn(panel === "inspector")} aria-expanded={panel === "inspector"} aria-controls="gc-mobile-sheet" data-tutorial="inspector">
           <SlidersHorizontal className="h-5 w-5" /> {t("ed.props")}
         </button>
       </nav>

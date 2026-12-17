@@ -112,7 +112,7 @@ export function UpdateDialog() {
               </span>
               <span className="font-mono text-[var(--gc-accent)]">{Math.round(pct * 100)}%</span>
             </div>
-            <Progress value={pct * 100} className="h-1.5 bg-[#0a0d14]" />
+            <Progress value={pct * 100} aria-label={t("upd.downloading")} className="h-1.5 bg-[#0a0d14]" />
           </div>
         )}
         {desktop && dlState === "ready" && (

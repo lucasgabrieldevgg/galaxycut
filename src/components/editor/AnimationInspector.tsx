@@ -134,6 +134,7 @@ export function AnimationInspector({ clip }: { clip: Clip }) {
                 <span className="font-mono text-[var(--gc-accent-text)]">{(anim.inDuration ?? 0.5).toFixed(2)}s</span>
               </div>
               <Slider
+                aria-label="Duração da Entrada"
                 value={[anim.inDuration ?? 0.5]}
                 min={0.1}
                 max={maxInDur}
@@ -174,6 +175,7 @@ export function AnimationInspector({ clip }: { clip: Clip }) {
                 <span className="font-mono text-[var(--gc-accent-text)]">{(anim.outDuration ?? 0.5).toFixed(2)}s</span>
               </div>
               <Slider
+                aria-label="Duração da Saída"
                 value={[anim.outDuration ?? 0.5]}
                 min={0.1}
                 max={maxInDur}
@@ -214,6 +216,7 @@ export function AnimationInspector({ clip }: { clip: Clip }) {
                 <span className="font-mono text-[var(--gc-accent-text)]">{(anim.comboSpeed ?? 1).toFixed(1)}×</span>
               </div>
               <Slider
+                aria-label="Velocidade do Movimento"
                 value={[anim.comboSpeed ?? 1]}
                 min={0.2}
                 max={3}

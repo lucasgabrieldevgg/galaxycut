@@ -960,3 +960,34 @@ img, video, canvas, svg { max-width: 100%; }
   .gc-media-panel .opacity-0 { opacity: 1; }
   .gc-media-panel .inset-0.opacity-0 { background: transparent; }
 }
+
+/* ===== Atlas a11y (2026-12-17) ===== */
+/* reduced-motion: duração/iteração de animação ~0 p/ tudo, exceto o
+   spinner (feedback de estado). Tiles FX já têm animation:none acima
+   (nome none permanece; só a duração é zerada aqui também). */
+@media (prefers-reduced-motion: reduce) {
+  :root *, :root *::before, :root *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+  :root .animate-spin {
+    animation-duration: 1s !important;
+    animation-iteration-count: infinite !important;
+  }
+}
+/* toque: alvo mínimo também na largura (altura já era 32px) */
+@media (pointer: coarse) {
+  button { min-width: 32px; }
+}
+/* borda de campo focável com contraste >= 3:1 sobre os fundos escuros
+   (#0d121b/#121722/#1c2430) e sobre branco, sem trocar a identidade:
+   slate-500 só na borda de input/select/textarea. [class] vence a
+   utilidade de borda fraca; :focus/:hover (especificidade maior) e
+   aria-invalid continuam mandando. */
+input[class]:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"]):not([type="file"]):not([type="hidden"]):not([aria-invalid="true"]),
+select[class]:not([aria-invalid="true"]),
+textarea[class]:not([aria-invalid="true"]) {
+  border-color: #64748b;
+}

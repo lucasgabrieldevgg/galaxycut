@@ -152,7 +152,7 @@ export function HomeScreen({ onOpen, onNew }: { onOpen: (id: string) => void; on
               rel="noreferrer"
               className="flex h-8 w-8 items-center justify-center rounded-lg text-zinc-500 transition hover:bg-[#141a24] hover:text-zinc-200"
               title={t("home.github")}
-              aria-label="GitHub do GalaxyCut"
+              aria-label={t("home.github")}
             >
               <GithubIcon className="h-4 w-4" />
             </a>
@@ -268,13 +268,14 @@ export function HomeScreen({ onOpen, onNew }: { onOpen: (id: string) => void; on
                               setEditingId(null);
                             }
                           }}
+                          aria-label={t("tb.projectName")}
                           className="h-7 border-[#2a3546] bg-[#0e1320] px-2 text-xs text-zinc-200"
                           maxLength={60}
                         />
-                        <button onClick={commitRename} className="rounded p-1 text-[var(--gc-accent)] hover:bg-[var(--gc-accent-10)]" aria-label="Salvar nome">
+                        <button onClick={commitRename} className="rounded p-1 text-[var(--gc-accent)] hover:bg-[var(--gc-accent-10)]" aria-label={t("a11y.saveName")} title={t("a11y.saveName")}>
                           <Check className="h-3.5 w-3.5" />
                         </button>
-                        <button onClick={() => setEditingId(null)} className="rounded p-1 text-zinc-500 hover:bg-[#1c2430]" aria-label="Cancelar">
+                        <button onClick={() => setEditingId(null)} className="rounded p-1 text-zinc-500 hover:bg-[#1c2430]" aria-label={t("misc.cancel")} title={t("misc.cancel")}>
                           <X className="h-3.5 w-3.5" />
                         </button>
                       </div>
@@ -310,7 +311,7 @@ export function HomeScreen({ onOpen, onNew }: { onOpen: (id: string) => void; on
                   >
                     <button
                       onClick={(e) => e.stopPropagation()}
-                      className="rounded-md p-1.5 text-zinc-600 transition hover:bg-[#1c2430] hover:text-zinc-300 focus:opacity-100 lg:opacity-0 lg:group-hover:opacity-100"
+                      className="rounded-md p-1.5 text-zinc-600 transition hover:bg-[#1c2430] hover:text-zinc-300 focus:opacity-100 focus-visible:opacity-100 lg:opacity-0 lg:group-hover:opacity-100 lg:group-focus-within:opacity-100 lg:focus:opacity-100 lg:focus-visible:opacity-100"
                       aria-label={t("home.options")}
                       title={t("home.options")}
                     >

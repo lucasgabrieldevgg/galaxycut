@@ -331,6 +331,7 @@ function ShareViewer({
             {fmtTime(playhead)} / {fmtTime(duration)}
           </span>
           <Slider
+            aria-label={t("tl.timeline")}
             value={[Math.min(playhead, Math.max(duration, 0))]}
             max={Math.max(duration, 0.1)}
             step={0.01}
@@ -474,6 +475,7 @@ function ShareViewer({
           {fmtTime(playhead)} / {fmtTime(duration)}
         </span>
         <Slider
+          aria-label={t("tl.timeline")}
           value={[Math.min(playhead, Math.max(duration, 0))]}
           max={Math.max(duration, 0.1)}
           step={0.01}

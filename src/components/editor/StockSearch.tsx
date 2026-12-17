@@ -499,6 +499,8 @@ export function StockSearch() {
                     : "border-[#232d3d] bg-[#121722] text-zinc-400 hover:border-[#3a4759] hover:text-zinc-200"
                 }`}
                 title={tb.label}
+                aria-label={tb.label}
+                aria-pressed={active}
               >
                 <Icon className="h-3.5 w-3.5 shrink-0" />
                 <span className="text-[10px] truncate leading-none">{tb.label}</span>
@@ -527,6 +529,7 @@ export function StockSearch() {
                     ? "Trilha instrumental de fundo..."
                     : activeTab.ph
                 }
+                aria-label={t("ss.search")}
                 className="h-7 border-[#2a3546] bg-[#121722] text-xs text-zinc-200 placeholder:text-zinc-600 pl-2 pr-7"
               />
               {query && (
@@ -537,6 +540,8 @@ export function StockSearch() {
                     searchedRef.current = false;
                   }}
                   className="absolute right-2 top-1/2 -translate-y-1/2 text-zinc-500 hover:text-zinc-300 text-xs"
+                  aria-label={t("a11y.clearSearch")}
+                  title={t("a11y.clearSearch")}
                 >
                   ×
                 </button>
@@ -563,7 +568,9 @@ export function StockSearch() {
                 ? "border-amber-400 bg-amber-400/20 text-amber-300 font-bold shadow-[0_0_8px_rgba(251,191,36,0.3)]"
                 : "border-[#2a3546] bg-[#121722] text-zinc-400 hover:border-amber-400/50 hover:text-amber-300"
             }`}
-            title="Ver meus arquivos favoritados com estrela"
+            title={t("a11y.showFavorites")}
+            aria-label={t("a11y.showFavorites")}
+            aria-pressed={onlyFavorites}
           >
             <Star className={`h-3.5 w-3.5 ${onlyFavorites ? "fill-amber-400 text-amber-400" : ""}`} />
             <span className="text-[11px] font-semibold">{favoriteItems.length}</span>
@@ -581,6 +588,9 @@ export function StockSearch() {
                   : "border-[#2a3546] bg-[#121722] text-zinc-400 hover:text-zinc-200"
               }`}
               title={t("ss.advFilters")}
+              aria-label={t("ss.advFilters")}
+              aria-pressed={showFilters}
+              aria-expanded={showFilters}
             >
               <SlidersHorizontal className="h-3.5 w-3.5" />
             </button>
@@ -589,8 +599,9 @@ export function StockSearch() {
       </div>
 
       {(type === "image" || type === "video") && !onlyFavorites && (
-        <label className="flex shrink-0 cursor-pointer items-center gap-2 border-b border-[#1c2430] bg-[#0f141d] px-2.5 py-1.5">
+        <label htmlFor="ss-pixabay-optin" className="flex shrink-0 cursor-pointer items-center gap-2 border-b border-[#1c2430] bg-[#0f141d] px-2.5 py-1.5">
           <input
+            id="ss-pixabay-optin"
             type="checkbox"
             checked={pixabayOptIn}
             onChange={(e) => {
@@ -830,6 +841,7 @@ export function StockSearch() {
                   type="number"
                   min={0}
                   max={3600}
+                  aria-label={t("a11y.minDurationSec")}
                   value={cmin}
                   onChange={(e) => setCmin(Math.max(0, Math.min(3600, Number(e.target.value) || 0)))}
                   className="h-6 w-16 rounded border border-[#2a3546] bg-[#121722] px-1.5 text-center text-[10px] text-zinc-200"
@@ -839,6 +851,7 @@ export function StockSearch() {
                   type="number"
                   min={1}
                   max={3600}
+                  aria-label={t("a11y.maxDurationSec")}
                   value={cmax}
                   onChange={(e) => setCmax(Math.max(1, Math.min(3600, Number(e.target.value) || 1)))}
                   className="h-6 w-16 rounded border border-[#2a3546] bg-[#121722] px-1.5 text-center text-[10px] text-zinc-200"
@@ -865,7 +878,7 @@ export function StockSearch() {
             {sources.map((src) => (
               <span
                 key={src.name}
-                title={src.ok ? `${src.name}: ${src.n} resultado(s)` : `${src.name}: sem resposta (fora do ar ou limite de taxa)`}
+                title={src.ok ? t("a11y.sourceOk", { name: src.name, n: src.n }) : t("a11y.sourceDown", { name: src.name })}
                 className={`flex items-center gap-1 rounded-full border px-1.5 py-0.5 text-[9px] ${
                   src.ok
                     ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-400"
@@ -1028,8 +1041,9 @@ export function StockSearch() {
                           ? "border-amber-400 bg-amber-400 text-black shadow-md scale-105"
                           : "border-black/50 bg-black/60 text-zinc-300 hover:border-amber-400 hover:text-amber-300"
                       }`}
-                      title={starred ? "Remover dos Favoritos" : "Favoritar"}
-                      aria-label="Favoritar"
+                      title={starred ? t("a11y.unfavorite") : t("a11y.favorite")}
+                      aria-label={starred ? t("a11y.unfavorite") : t("a11y.favorite")}
+                      aria-pressed={starred}
                     >
                       <Star className={`h-3.5 w-3.5 ${starred ? "fill-black text-black" : ""}`} />
                     </button>
@@ -1044,8 +1058,8 @@ export function StockSearch() {
                       }}
                       disabled={adding === it.id}
                       className="absolute left-1.5 top-1.5 z-30 flex h-6 w-6 items-center justify-center rounded-md border border-white/20 bg-black/70 text-[var(--gc-accent)] shadow transition hover:scale-110 hover:bg-[var(--gc-accent)] hover:text-black font-bold"
-                      title="Adicionar à Linha do Tempo (+)"
-                      aria-label="Adicionar à Linha do Tempo"
+                      title={t("a11y.addToTimelinePlus")}
+                      aria-label={t("mp.addToTimeline")}
                     >
                       {adding === it.id ? (
                         <Loader2 className="h-3 w-3 animate-spin" />
@@ -1077,7 +1091,7 @@ export function StockSearch() {
 
                     {/* Overlay de PLAY para Ver Prévia */}
                     {(isAudioTile || isVideoTile) && (
-                      <div className="absolute inset-0 z-20 flex items-center justify-center bg-black/40 opacity-0 transition group-hover:opacity-100 backdrop-blur-[1px]">
+                      <div className="absolute inset-0 z-20 flex items-center justify-center bg-black/40 opacity-0 transition group-hover:opacity-100 group-focus-within:opacity-100 backdrop-blur-[1px]">
                         <div className="flex items-center gap-1.5 rounded-full border border-white/40 bg-black/85 px-3 py-1.5 text-xs font-bold text-white shadow-xl transition hover:scale-105 hover:bg-[var(--gc-accent)] hover:text-black">
                           <Play className="h-3.5 w-3.5 fill-current" />
                           <span>Prévia</span>

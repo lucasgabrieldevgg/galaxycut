@@ -7,7 +7,7 @@
 import { useMemo, useRef, useState } from "react";
 import { Loader2, Sparkles, Upload } from "lucide-react";
 import { toast } from "sonner";
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { useProject } from "@/lib/editor/store";
 import { useSettings } from "@/lib/editor/settings";
@@ -144,21 +144,23 @@ export function ShortsWizardDialog({ open, onClose }: { open: boolean; onClose: 
           <DialogTitle className="flex items-center gap-2 text-base">
             <Sparkles className="h-4 w-4 text-[var(--gc-accent)]" /> {t("wz.title")}
           </DialogTitle>
+          <DialogDescription className="sr-only">{t("wz.hint")}</DialogDescription>
         </DialogHeader>
         <p className="text-xs leading-relaxed text-zinc-400">{t("wz.hint")}</p>
         <input
           ref={fileRef}
           type="file"
+          aria-label={t("mp.importFiles")}
           multiple
           accept="video/*,audio/*,image/*"
           className="hidden"
           onChange={(e) => void importFiles(e.target.files)}
         />
 
-        <label className="flex flex-col gap-1 text-xs font-medium text-zinc-300">
+        <label htmlFor="wz-voice" className="flex flex-col gap-1 text-xs font-medium text-zinc-300">
           {t("wz.voice")}
           <span className="flex gap-2">
-            <select value={voiceId} onChange={(e) => setVoiceId(e.target.value)} className={selectCls}>
+            <select id="wz-voice" value={voiceId} onChange={(e) => setVoiceId(e.target.value)} className={selectCls}>
               <option value="">{t("wz.none")}</option>
               {audios.map((m) => (
                 <option key={m.id} value={m.id}>{m.name} · {m.duration.toFixed(1)}s</option>
@@ -168,10 +170,10 @@ export function ShortsWizardDialog({ open, onClose }: { open: boolean; onClose: 
           </span>
         </label>
 
-        <label className="flex flex-col gap-1 text-xs font-medium text-zinc-300">
+        <label htmlFor="wz-background" className="flex flex-col gap-1 text-xs font-medium text-zinc-300">
           {t("wz.background")}
           <span className="flex gap-2">
-            <select value={bgId} onChange={(e) => setBgId(e.target.value)} className={selectCls}>
+            <select id="wz-background" value={bgId} onChange={(e) => setBgId(e.target.value)} className={selectCls}>
               <option value="">{t("wz.none")}</option>
               {visuals.map((m) => (
                 <option key={m.id} value={m.id}>{m.name}</option>
@@ -181,10 +183,10 @@ export function ShortsWizardDialog({ open, onClose }: { open: boolean; onClose: 
           </span>
         </label>
 
-        <label className="flex flex-col gap-1 text-xs font-medium text-zinc-300">
+        <label htmlFor="wz-music" className="flex flex-col gap-1 text-xs font-medium text-zinc-300">
           {t("wz.music")}
           <span className="flex gap-2">
-            <select value={musicId} onChange={(e) => setMusicId(e.target.value)} className={selectCls}>
+            <select id="wz-music" value={musicId} onChange={(e) => setMusicId(e.target.value)} className={selectCls}>
               <option value="">{t("wz.none")}</option>
               {audios.map((m) => (
                 <option key={m.id} value={m.id}>{m.name}</option>
@@ -242,9 +244,10 @@ export function ShortsWizardDialog({ open, onClose }: { open: boolean; onClose: 
             />
             {t("wz.hook")}
           </label>
-          <label className="flex items-center gap-2 text-xs text-zinc-300">
+          <label htmlFor="wz-caption-style" className="flex items-center gap-2 text-xs text-zinc-300">
             {t("wz.captionStyle")}
             <select
+              id="wz-caption-style"
               value={presetId}
               onChange={(e) => setPresetId(e.target.value)}
               className="h-8 rounded-lg border border-[#2a3546] bg-[#0c1017] px-2 text-xs text-zinc-100"

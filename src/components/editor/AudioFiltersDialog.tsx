@@ -167,6 +167,7 @@ export function AudioFiltersDialog({
             {t("vfx.enableFilters")}
           </span>
           <Switch
+            aria-label={t("vfx.enableFilters")}
             checked={config.enabled}
             onCheckedChange={(v) => setConfig((c) => ({ ...c, enabled: v }))}
           />
@@ -196,6 +197,7 @@ export function AudioFiltersDialog({
                     <span className="font-mono text-[var(--gc-accent)]">{Math.round((voiceFxParams?.intensity ?? 1) * 100)}%</span>
                   </div>
                   <Slider
+                    aria-label={t("vfx.intensity")}
                     value={[voiceFxParams?.intensity ?? 1]}
                     min={0}
                     max={1}
@@ -211,6 +213,7 @@ export function AudioFiltersDialog({
                       <span className="font-mono text-[var(--gc-accent)]">{(voiceFxParams?.pitch ?? 0) > 0 ? "+" : ""}{voiceFxParams?.pitch ?? 0} st</span>
                     </div>
                     <Slider
+                      aria-label={t("vfx.tone")}
                       value={[voiceFxParams?.pitch ?? 0]}
                       min={-12}
                       max={12}
@@ -296,6 +299,7 @@ export function AudioFiltersDialog({
                   </div>
                 </div>
                 <Switch
+                  aria-label="Filtro Passa-Alta (Corte de Graves)"
                   checked={config.highpassEnabled}
                   onCheckedChange={(v) => setConfig((c) => ({ ...c, highpassEnabled: v }))}
                 />
@@ -308,6 +312,7 @@ export function AudioFiltersDialog({
                     <span className="font-mono text-[var(--gc-accent)]">{config.highpassFrequency} Hz</span>
                   </div>
                   <Slider
+                    aria-label="Filtro Passa-Alta (Corte de Graves): Frequência de Corte"
                     value={[config.highpassFrequency]}
                     min={20}
                     max={300}
@@ -334,6 +339,7 @@ export function AudioFiltersDialog({
                   </div>
                 </div>
                 <Switch
+                  aria-label="Compressor de Dinâmica"
                   checked={config.compressorEnabled}
                   onCheckedChange={(v) => setConfig((c) => ({ ...c, compressorEnabled: v }))}
                 />
@@ -348,6 +354,7 @@ export function AudioFiltersDialog({
                       <span className="font-mono text-[var(--gc-accent)]">{config.compressorThreshold} dB</span>
                     </div>
                     <Slider
+                      aria-label="Compressor de Dinâmica: Limiar (Threshold)"
                       value={[config.compressorThreshold]}
                       min={-60}
                       max={0}
@@ -363,6 +370,7 @@ export function AudioFiltersDialog({
                       <span className="font-mono text-[var(--gc-accent)]">{config.compressorRatio.toFixed(1)}:1</span>
                     </div>
                     <Slider
+                      aria-label="Compressor de Dinâmica: Proporção (Ratio)"
                       value={[config.compressorRatio]}
                       min={1}
                       max={20}
@@ -379,6 +387,7 @@ export function AudioFiltersDialog({
                         <span className="font-mono text-[var(--gc-accent)]">{config.compressorAttack} ms</span>
                       </div>
                       <Slider
+                        aria-label="Compressor de Dinâmica: Ataque"
                         value={[config.compressorAttack]}
                         min={1}
                         max={100}
@@ -392,6 +401,7 @@ export function AudioFiltersDialog({
                         <span className="font-mono text-[var(--gc-accent)]">{config.compressorRelease} ms</span>
                       </div>
                       <Slider
+                        aria-label="Compressor de Dinâmica: Liberação"
                         value={[config.compressorRelease]}
                         min={10}
                         max={1000}
@@ -408,6 +418,7 @@ export function AudioFiltersDialog({
                       <span className="font-mono text-[var(--gc-accent)]">+{config.compressorMakeupGain} dB</span>
                     </div>
                     <Slider
+                      aria-label="Compressor de Dinâmica: Ganho de Saída (Makeup Gain)"
                       value={[config.compressorMakeupGain]}
                       min={0}
                       max={24}
@@ -430,6 +441,7 @@ export function AudioFiltersDialog({
                   </div>
                 </div>
                 <Switch
+                  aria-label="Limitador de Picos (Limiter)"
                   checked={config.limiterEnabled}
                   onCheckedChange={(v) => setConfig((c) => ({ ...c, limiterEnabled: v }))}
                 />
@@ -442,6 +454,7 @@ export function AudioFiltersDialog({
                     <span className="font-mono text-[var(--gc-accent)]">{config.limiterThreshold} dB</span>
                   </div>
                   <Slider
+                    aria-label="Limitador de Picos (Limiter): Limiar de Corte"
                     value={[config.limiterThreshold]}
                     min={-20}
                     max={0}
@@ -461,6 +474,7 @@ export function AudioFiltersDialog({
                 </span>
               </div>
               <Slider
+                aria-label="Ganho Geral Adicional (dB)"
                 value={[config.gainDb]}
                 min={-20}
                 max={20}
@@ -481,6 +495,7 @@ export function AudioFiltersDialog({
                   </div>
                 </div>
                 <Switch
+                  aria-label="Portão de Ruído (Noise Gate)"
                   checked={config.noiseGateEnabled}
                   onCheckedChange={(v) => setConfig((c) => ({ ...c, noiseGateEnabled: v }))}
                 />
@@ -493,6 +508,7 @@ export function AudioFiltersDialog({
                     <span className="font-mono text-[var(--gc-accent)]">{config.noiseGateThreshold} dB</span>
                   </div>
                   <Slider
+                    aria-label="Portão de Ruído (Noise Gate): Limiar (abaixo disso o portão fecha)"
                     value={[config.noiseGateThreshold]}
                     min={-60}
                     max={-10}

@@ -12,7 +12,7 @@ import {
   AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import {
-  Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle,
+  Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
 } from "@/components/ui/dialog";
 import { useProject, usePlayback } from "@/lib/editor/store";
 import { engine } from "@/lib/editor/playback";
@@ -595,19 +595,19 @@ async function scanEntry(entry: ScanEntry, currentPath: string[]): Promise<{ fil
       <Tabs value={activeTab} onValueChange={setActiveTab} className="flex min-h-0 w-full min-w-0 flex-1 flex-col gap-0">
         <div className="shrink-0 border-b border-[#1c2430] px-1.5 pt-1.5">
           <TabsList className="grid h-9 w-full grid-cols-5 bg-[#151b26] p-0.5 [@media(pointer:coarse)]:h-11">
-            <TabsTrigger value="media" className="h-7 gap-1 px-1 text-[10px] truncate text-zinc-400 data-[state=active]:bg-[#232d3d] data-[state=active]:text-zinc-100 font-medium" title={t("mp.media")}>
+            <TabsTrigger value="media" aria-label={t("mp.media")} className="h-7 gap-1 px-1 text-[10px] truncate text-zinc-400 data-[state=active]:bg-[#232d3d] data-[state=active]:text-zinc-100 font-medium" title={t("mp.media")}>
               <Film className="h-3 w-3 shrink-0" /> <span className="truncate @max-[340px]:hidden">{t("mp.media")}</span>
             </TabsTrigger>
-            <TabsTrigger value="effects" className="h-7 gap-1 px-1 text-[10px] truncate text-zinc-400 data-[state=active]:bg-[#232d3d] data-[state=active]:text-emerald-300 font-medium" title={t("mp.effects")}>
+            <TabsTrigger value="effects" aria-label={t("mp.effects")} className="h-7 gap-1 px-1 text-[10px] truncate text-zinc-400 data-[state=active]:bg-[#232d3d] data-[state=active]:text-emerald-300 font-medium" title={t("mp.effects")}>
               <Sparkles className="h-3 w-3 shrink-0 text-emerald-400" /> <span className="truncate @max-[340px]:hidden">{t("mp.effects")}</span>
             </TabsTrigger>
-            <TabsTrigger value="animations" className="h-7 gap-1 px-1 text-[10px] truncate text-zinc-400 data-[state=active]:bg-[#232d3d] data-[state=active]:text-[var(--gc-accent-text)] font-medium" title={t("mp.animations")}>
+            <TabsTrigger value="animations" aria-label={t("mp.animations")} className="h-7 gap-1 px-1 text-[10px] truncate text-zinc-400 data-[state=active]:bg-[#232d3d] data-[state=active]:text-[var(--gc-accent-text)] font-medium" title={t("mp.animations")}>
               <Wand2 className="h-3 w-3 shrink-0 text-[var(--gc-accent)]" /> <span className="truncate @max-[340px]:hidden">Animar</span>
             </TabsTrigger>
-            <TabsTrigger value="text" className="h-7 gap-1 px-1 text-[10px] truncate text-zinc-400 data-[state=active]:bg-[#232d3d] data-[state=active]:text-zinc-100 font-medium" title={t("mp.text")}>
+            <TabsTrigger value="text" aria-label={t("mp.text")} className="h-7 gap-1 px-1 text-[10px] truncate text-zinc-400 data-[state=active]:bg-[#232d3d] data-[state=active]:text-zinc-100 font-medium" title={t("mp.text")}>
               <Type className="h-3 w-3 shrink-0" /> <span className="truncate @max-[340px]:hidden">{t("mp.text")}</span>
             </TabsTrigger>
-            <TabsTrigger value="stock" className="h-7 gap-1 px-1 text-[10px] truncate text-zinc-400 data-[state=active]:bg-[#232d3d] data-[state=active]:text-zinc-100 font-medium" title={t("mp.search")}>
+            <TabsTrigger value="stock" aria-label={t("mp.search")} className="h-7 gap-1 px-1 text-[10px] truncate text-zinc-400 data-[state=active]:bg-[#232d3d] data-[state=active]:text-zinc-100 font-medium" title={t("mp.search")}>
               <Search className="h-3 w-3 shrink-0" /> <span className="truncate @max-[340px]:hidden">{t("mp.search")}</span>
             </TabsTrigger>
           </TabsList>
@@ -675,6 +675,7 @@ async function scanEntry(entry: ScanEntry, currentPath: string[]): Promise<{ fil
             <input
               ref={fileRef}
               type="file"
+              aria-label={t("mp.importFiles")}
               multiple
               accept="video/*,audio/*,image/*,.mp4,.webm,.mov,.mkv,.m4v,.avi,.wmv,.flv,.ts,.mts,.m2ts,.vob,.ogv,.3gp,.3g2,.mpg,.mpeg,.mpe,.mpv,.m2v,.mxf,.rm,.rmvb,.asf,.f4v,.divx,.xvid,.y4m,.nut,.png,.jpg,.jpeg,.jfif,.jpe,.jif,.jfi,.webp,.gif,.avif,.bmp,.dib,.svg,.svgz,.ico,.tiff,.tif,.heic,.heif,.raw,.cr2,.nef,.arw,.dng,.psd,.ai,.eps,.hdr,.mp3,.wav,.ogg,.oga,.m4a,.aac,.flac,.opus,.wma,.aiff,.aif,.aifc,.alac,.caf,.mka,.ac3,.dts,.amr,.mid,.midi,.srt,.vtt,.txt,.ass,.ssa,*"
               className="hidden"
@@ -686,6 +687,7 @@ async function scanEntry(entry: ScanEntry, currentPath: string[]): Promise<{ fil
             <input
               ref={folderRef}
               type="file"
+              aria-label={t("mp.importFolder")}
               // @ts-expect-error webkitdirectory é padrão em navegadores modernos
               webkitdirectory=""
               directory=""
@@ -704,6 +706,7 @@ async function scanEntry(entry: ScanEntry, currentPath: string[]): Promise<{ fil
                   <button
                     key={kf.id}
                     onClick={() => setKindFilter(kf.id)}
+                    aria-pressed={kindFilter === kf.id}
                     className={`min-h-[32px] rounded px-1.5 py-0.5 text-[10px] transition [@media(pointer:coarse)]:min-h-[40px] [@media(pointer:coarse)]:px-2 ${
                       kindFilter === kf.id
                         ? "bg-[#232d3d] font-semibold text-zinc-100"
@@ -733,7 +736,8 @@ async function scanEntry(entry: ScanEntry, currentPath: string[]): Promise<{ fil
                 <button
                   onClick={() => setCurrentFolderId(currentFolder.parentId ?? null)}
                   className="flex items-center gap-1 text-[11px] text-zinc-400 transition hover:text-zinc-200"
-                  title="Voltar"
+                  title={t("mp.back")}
+                  aria-label={t("mp.back")}
                 >
                   <ArrowLeft className="h-3 w-3" />
                 </button>
@@ -770,12 +774,13 @@ async function scanEntry(entry: ScanEntry, currentPath: string[]): Promise<{ fil
                               if (e.key === "Escape") setRenamingFolderId(null);
                             }}
                             autoFocus
+                            aria-label={t("mp.renameFolder")}
                             className="h-6 text-xs"
                           />
-                          <button onClick={() => handleRenameFolder(folder.id)} className="text-emerald-400">
+                          <button type="button" onClick={() => handleRenameFolder(folder.id)} className="text-emerald-400" aria-label={t("a11y.confirmRename")} title={t("a11y.confirmRename")}>
                             <Check className="h-3.5 w-3.5" />
                           </button>
-                          <button onClick={() => setRenamingFolderId(null)} className="text-zinc-500">
+                          <button type="button" onClick={() => setRenamingFolderId(null)} className="text-zinc-500" aria-label={t("misc.cancel")} title={t("misc.cancel")}>
                             <X className="h-3.5 w-3.5" />
                           </button>
                         </div>
@@ -793,21 +798,23 @@ async function scanEntry(entry: ScanEntry, currentPath: string[]): Promise<{ fil
                               {totalCount} {totalCount === 1 ? "item" : "itens"}
                             </span>
                           </button>
-                          <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100">
+                          <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100">
                             <button
                               onClick={() => {
                                 setRenamingFolderId(folder.id);
                                 setRenamingFolderName(folder.name);
                               }}
                               className="text-zinc-400 hover:text-zinc-200"
-                              title="Renomear"
+                              title={t("home.rename")}
+                              aria-label={`${t("home.rename")}: ${folder.name}`}
                             >
                               <Pencil className="h-3 w-3" />
                             </button>
                             <button
                               onClick={() => setConfirmDeleteFolder(folder)}
                               className="text-zinc-400 hover:text-red-400"
-                              title="Excluir"
+                              title={t("misc.delete")}
+                              aria-label={`${t("misc.delete")}: ${folder.name}`}
                             >
                               <Trash2 className="h-3 w-3" />
                             </button>
@@ -875,9 +882,11 @@ async function scanEntry(entry: ScanEntry, currentPath: string[]): Promise<{ fil
                         className={`absolute top-1 left-1 z-20 flex h-6 w-6 items-center justify-center rounded-md border transition ${
                           isFavorite(m.id)
                             ? "border-amber-400 bg-amber-400/90 text-black shadow-md scale-105"
-                            : "border-black/50 bg-black/60 text-zinc-400 hover:border-amber-400 hover:text-amber-300 opacity-0 group-hover:opacity-100"
+                            : "border-black/50 bg-black/60 text-zinc-400 hover:border-amber-400 hover:text-amber-300 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 focus-visible:opacity-100"
                         }`}
-                        title={isFavorite(m.id) ? "Remover dos Favoritos" : "Favoritar (salvar em ⭐ Favoritos)"}
+                        title={isFavorite(m.id) ? t("a11y.unfavorite") : t("a11y.favoriteSave")}
+                        aria-label={isFavorite(m.id) ? t("a11y.unfavorite") : t("a11y.favorite")}
+                        aria-pressed={isFavorite(m.id)}
                       >
                         <Star className={`h-3.5 w-3.5 ${isFavorite(m.id) ? "fill-black text-black" : ""}`} />
                       </button>
@@ -916,8 +925,9 @@ async function scanEntry(entry: ScanEntry, currentPath: string[]): Promise<{ fil
                               });
                             }
                           }}
-                          className="absolute bottom-1 left-1 z-20 flex h-6 w-6 items-center justify-center rounded-md border border-black/50 bg-black/75 text-zinc-300 shadow transition hover:bg-[var(--gc-accent)] hover:text-black opacity-0 group-hover:opacity-100"
-                          title="Assistir / Ouvir Prévia"
+                          className="absolute bottom-1 left-1 z-20 flex h-6 w-6 items-center justify-center rounded-md border border-black/50 bg-black/75 text-zinc-300 shadow transition hover:bg-[var(--gc-accent)] hover:text-black opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 focus-visible:opacity-100"
+                          title={t("a11y.preview")}
+                          aria-label={`${t("a11y.preview")}: ${m.name}`}
                         >
                           <PlayIcon className="h-3 w-3 fill-current ml-0.5" />
                         </button>
@@ -928,8 +938,9 @@ async function scanEntry(entry: ScanEntry, currentPath: string[]): Promise<{ fil
                           e.stopPropagation();
                           void handleAddMediaToTimeline(m);
                         }}
-                        className="absolute inset-0 flex items-center justify-center bg-black/40 opacity-0 transition group-hover:opacity-100"
+                        className="absolute inset-0 flex items-center justify-center bg-black/40 opacity-0 transition group-hover:opacity-100 group-focus-within:opacity-100 focus-visible:opacity-100"
                         title={t("mp.addToTimeline")}
+                        aria-label={`${t("mp.addToTimeline")}: ${m.name}`}
                       >
                         <PlusCircle className="h-7 w-7 text-white drop-shadow-md" />
                       </button>
@@ -940,7 +951,7 @@ async function scanEntry(entry: ScanEntry, currentPath: string[]): Promise<{ fil
                       <span className="truncate text-[10px] font-medium text-zinc-300" title={m.name}>
                         {m.name}
                       </span>
-                      <div className="flex items-center gap-1 opacity-0 transition group-hover:opacity-100">
+                      <div className="flex items-center gap-1 opacity-0 transition group-hover:opacity-100 group-focus-within:opacity-100">
                         {/* v9.4: ✂ — abre o diálogo de corte (TrimDialog), com
                             as últimas subpartes salvas dessa mídia já prontas */}
                         {(m.kind === "video" || m.kind === "audio") && m.source !== "stock" && (
@@ -951,6 +962,7 @@ async function scanEntry(entry: ScanEntry, currentPath: string[]): Promise<{ fil
                             }}
                             className="text-zinc-500 transition hover:text-[var(--gc-accent)]"
                             title={t("mp.partsBtn")}
+                            aria-label={`${t("mp.partsBtn")}: ${m.name}`}
                           >
                             <Scissors className="h-3 w-3" />
                           </button>
@@ -963,7 +975,8 @@ async function scanEntry(entry: ScanEntry, currentPath: string[]): Promise<{ fil
                               setConvertDialogOpen(true);
                             }}
                             className="text-zinc-500 transition hover:text-[var(--gc-accent)]"
-                            title="Converter formato do vídeo"
+                            title={t("a11y.convertVideo")}
+                            aria-label={`${t("a11y.convertVideo")}: ${m.name}`}
                           >
                             <Sparkles className="h-3 w-3" />
                           </button>
@@ -974,7 +987,8 @@ async function scanEntry(entry: ScanEntry, currentPath: string[]): Promise<{ fil
                             askRemove(m);
                           }}
                           className="text-zinc-500 transition hover:text-red-400"
-                          title="Remover"
+                          title={t("a11y.remove")}
+                          aria-label={`${t("a11y.remove")}: ${m.name}`}
                         >
                           <Trash2 className="h-3 w-3" />
                         </button>
@@ -1124,6 +1138,7 @@ async function scanEntry(entry: ScanEntry, currentPath: string[]): Promise<{ fil
             <label className="mb-3 block">
               <input
                 type="file"
+                aria-label={t("mp.importText")}
                 accept=".srt,.vtt,.txt,.ass,.ssa"
                 multiple
                 hidden
@@ -1199,12 +1214,14 @@ async function scanEntry(entry: ScanEntry, currentPath: string[]): Promise<{ fil
         <DialogContent className="max-w-xs border-[#232d3d] bg-[#121722] text-zinc-200">
           <DialogHeader>
             <DialogTitle className="text-sm font-semibold">{t("mp.newFolder")}</DialogTitle>
+            <DialogDescription className="sr-only">{t("a11y.newFolderDesc")}</DialogDescription>
           </DialogHeader>
           <Input
             value={newFolderName}
             onChange={(e) => setNewFolderName(e.target.value)}
             onKeyDown={(e) => e.key === "Enter" && handleCreateFolder()}
-            placeholder="Nome da pasta..."
+            placeholder={t("a11y.folderNamePh")}
+            aria-label={t("mp.folderName")}
             className="my-2 h-8 text-xs"
             autoFocus
           />

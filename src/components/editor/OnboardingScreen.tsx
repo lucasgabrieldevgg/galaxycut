@@ -140,6 +140,7 @@ export function OnboardingScreen({ onDone }: { onDone: () => void }) {
                   onClick={() => setSettings({ accent: a.id })}
                   title={a.label}
                   aria-label={a.label}
+                  aria-pressed={accent === a.id}
                   className={`flex h-[clamp(3rem,12dvh,4rem)] items-center justify-center gc-choice rounded-xl border-2 hover:scale-105 ${
                     accent === a.id ? "border-white shadow-[0_0_14px_var(--gc-accent-50)]" : "border-transparent"
                   }`}
@@ -208,7 +209,7 @@ export function OnboardingScreen({ onDone }: { onDone: () => void }) {
                   </span>
                   <span className="font-mono text-[var(--gc-accent)]">{Math.round(pct * 100)}%</span>
                 </div>
-                <Progress value={pct * 100} className="h-1.5 bg-[#0a0d14]" />
+                <Progress value={pct * 100} aria-label={t("ob.downloading", { name: modelLabel(downloading) })} className="h-1.5 bg-[#0a0d14]" />
               </div>
             )}
           </div>

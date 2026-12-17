@@ -207,6 +207,7 @@ export function ConvertMediaDialog({
           <button
             type="button"
             onClick={() => setExpanded(!expanded)}
+            aria-expanded={expanded}
             className="flex w-full items-center justify-between rounded-md border border-[#1e2633] bg-[#101520] px-3 py-2 text-xs font-medium text-zinc-400 transition hover:bg-[#161c2a] hover:text-zinc-200"
           >
             <span className="flex items-center gap-1.5">
@@ -264,8 +265,10 @@ export function ConvertMediaDialog({
 
         {/* Resolução de Saída */}
         <div className="flex items-center justify-between text-xs text-zinc-400 pt-1">
-          <span>Resolução de Saída:</span>
+          <label htmlFor="convert-resolution">{tr("a11y.outputResolution")}:</label>
           <select
+            id="convert-resolution"
+            aria-label={tr("a11y.outputResolution")}
             value={shortSide}
             onChange={(e) => setShortSide(Number(e.target.value))}
             className="rounded border border-[#1e2633] bg-[#121824] px-2 py-1 text-xs text-zinc-200 outline-none focus:border-[var(--gc-accent)]"
@@ -287,7 +290,7 @@ export function ConvertMediaDialog({
               </span>
               <span className="font-mono text-zinc-400">{Math.round(progress)}%</span>
             </div>
-            <Progress value={progress} className="h-2" />
+            <Progress value={progress} aria-label={tr("a11y.convertProgress")} className="h-2" />
           </div>
         )}
 

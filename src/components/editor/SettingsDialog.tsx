@@ -188,7 +188,8 @@ function AccentSection() {
             key={a.id}
             onClick={() => set({ accent: a.id })}
             title={a.label}
-            aria-label={a.label}
+            aria-label={`${t("st.accent")}: ${a.label}`}
+            aria-pressed={accent === a.id}
             className={`h-8 w-8 rounded-full border-2 transition hover:scale-110 ${
               accent === a.id ? "border-white shadow-[0_0_10px_var(--gc-accent-50)]" : "border-transparent"
             }`}
@@ -248,7 +249,7 @@ function UpdateSection() {
         <Label htmlFor="autoupd" className="text-[11px] font-normal leading-snug text-zinc-400">
           {t("st.autoUpdate")}
         </Label>
-        <Switch id="autoupd" checked={auto} onCheckedChange={(v) => set({ autoUpdateCheck: v })} />
+        <Switch id="autoupd" aria-label={t("st.autoUpdate")} checked={auto} onCheckedChange={(v) => set({ autoUpdateCheck: v })} />
       </div>
       <div className="flex items-center justify-between gap-3">
         <span className="text-[10px] text-zinc-600">{t("st.installed", { v: APP_VERSION })}</span>
@@ -305,7 +306,7 @@ function GeneralSwitches() {
           <p className="text-[11px] font-medium text-zinc-300">{t("st.snap")}</p>
           <p className="text-[10px] text-zinc-500">{t("st.snapHint")}</p>
         </div>
-        <Switch checked={snapEnabled} onCheckedChange={(v) => set({ snapEnabled: v })} className="data-[state=checked]:bg-[var(--gc-accent)]" />
+        <Switch aria-label={t("st.snap")} checked={snapEnabled} onCheckedChange={(v) => set({ snapEnabled: v })} className="data-[state=checked]:bg-[var(--gc-accent)]" />
       </div>
       <div className="flex items-center justify-between gap-3">
         <div className="min-w-0">
@@ -338,14 +339,14 @@ function GeneralSwitches() {
           <p className="text-[11px] font-medium text-zinc-300">{t("st.wave")}</p>
           <p className="text-[10px] text-zinc-500">{t("st.waveHint")}</p>
         </div>
-        <Switch checked={showWaveOnVideo} onCheckedChange={(v) => set({ showWaveOnVideo: v })} className="data-[state=checked]:bg-[var(--gc-accent)]" />
+        <Switch aria-label={t("st.wave")} checked={showWaveOnVideo} onCheckedChange={(v) => set({ showWaveOnVideo: v })} className="data-[state=checked]:bg-[var(--gc-accent)]" />
       </div>
       <div className="flex items-center justify-between">
         <div>
           <p className="text-[11px] font-medium text-zinc-300">Resetar rolagem do painel</p>
           <p className="text-[10px] text-zinc-500">Volta o painel de propriedades pro topo ao selecionar outro clipe</p>
         </div>
-        <Switch checked={resetInspectorOnSelect} onCheckedChange={(v) => set({ resetInspectorOnSelect: v })} className="data-[state=checked]:bg-[var(--gc-accent)]" />
+        <Switch aria-label="Resetar rolagem do painel" checked={resetInspectorOnSelect} onCheckedChange={(v) => set({ resetInspectorOnSelect: v })} className="data-[state=checked]:bg-[var(--gc-accent)]" />
       </div>
       <div className="flex items-center justify-between">
         <div>
@@ -353,6 +354,7 @@ function GeneralSwitches() {
           <p className="text-[10px] text-zinc-500">Organiza itens estrelados na pasta "⭐ Favoritos" em novos projetos</p>
         </div>
         <Switch
+          aria-label="Pastas de Favoritos Automáticas"
           checked={favoritesEnabled}
           onCheckedChange={(v) => {
             useFavorites.getState().setEnabled(v);

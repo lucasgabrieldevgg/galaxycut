@@ -278,6 +278,7 @@ export function RecordDialog({ open, onOpenChange }: { open: boolean; onOpenChan
                   <span className="text-xs font-semibold text-zinc-200">Filtros de Microfone (Estilo OBS)</span>
                 </div>
                 <Switch
+                  aria-label="Filtros de Microfone (Estilo OBS)"
                   checked={filtersEnabled}
                   onCheckedChange={setFiltersEnabled}
                   className="data-[state=checked]:bg-[var(--gc-accent)]"

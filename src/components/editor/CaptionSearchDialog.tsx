@@ -6,7 +6,7 @@
 import { useMemo, useState } from "react";
 import { Search, Replace } from "lucide-react";
 import { toast } from "sonner";
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { useProject } from "@/lib/editor/store";
 import { engine } from "@/lib/editor/playback";
@@ -52,6 +52,7 @@ export function CaptionSearchDialog({ open, onClose }: { open: boolean; onClose:
           <DialogTitle className="flex items-center gap-2 text-base">
             <Search className="h-4 w-4 text-[var(--gc-accent)]" /> {t("cap.searchTitle")}
           </DialogTitle>
+          <DialogDescription className="sr-only">{t("a11y.captionDesc")}</DialogDescription>
         </DialogHeader>
         {captionCount === 0 ? (
           <p className="text-sm text-zinc-400">{t("cap.noCaptions")}</p>

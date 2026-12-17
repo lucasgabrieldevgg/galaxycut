@@ -139,6 +139,7 @@ export function EffectsInspector({ clip }: { clip: Clip }) {
                   </div>
                   <div className="flex items-center gap-2">
                     <Switch
+                      aria-label={meta.name}
                       checked={eff.enabled}
                       onCheckedChange={(v) => {
                         updateClipEffect(clip.id, eff.id, { enabled: v });
@@ -170,6 +171,7 @@ export function EffectsInspector({ clip }: { clip: Clip }) {
                         <span className="font-mono text-emerald-300">{Math.round((eff.intensity ?? 1) * 100)}%</span>
                       </div>
                       <Slider
+                        aria-label={`${meta.name}: Intensidade`}
                         value={[eff.intensity ?? 1]}
                         min={0.1}
                         max={2}
@@ -190,6 +192,7 @@ export function EffectsInspector({ clip }: { clip: Clip }) {
                           <span className="font-mono text-emerald-300">{(eff.speed ?? 1).toFixed(1)}×</span>
                         </div>
                         <Slider
+                          aria-label={`${meta.name}: Velocidade / Frequência`}
                           value={[eff.speed ?? 1]}
                           min={0.2}
                           max={3}
@@ -229,6 +232,7 @@ export function EffectsInspector({ clip }: { clip: Clip }) {
                             <span className="font-mono text-emerald-300">{(eff.start ?? 0).toFixed(1)}s</span>
                           </div>
                           <Slider
+                            aria-label={`${meta.name}: Início`}
                             value={[eff.start ?? 0]}
                             min={0}
                             max={Math.max(0, clip.duration - 0.1)}
@@ -251,6 +255,7 @@ export function EffectsInspector({ clip }: { clip: Clip }) {
                             </span>
                           </div>
                           <Slider
+                            aria-label={`${meta.name}: Duração`}
                             value={[eff.duration !== undefined ? eff.duration : (clip.duration - (eff.start ?? 0))]}
                             min={0.1}
                             max={Math.max(0.1, clip.duration - (eff.start ?? 0))}

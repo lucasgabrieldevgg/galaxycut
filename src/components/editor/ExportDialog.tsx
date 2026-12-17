@@ -646,7 +646,7 @@ export function ExportDialog({ open, onOpenChange }: { open: boolean; onOpenChan
                 </span>
                 <span className="font-mono text-[var(--gc-accent)] font-semibold">{Math.round(progress * 100)}%</span>
               </div>
-              <Progress value={progress * 100} className="h-1.5 bg-[#0a0d14]" />
+              <Progress value={progress * 100} aria-label={t("ex.exporting")} className="h-1.5 bg-[#0a0d14]" />
               <div className="flex items-center justify-between gap-2 text-[10px] text-zinc-500">
                 <span>
                   {isVideo && progInfo.frames

@@ -7,7 +7,7 @@ import { Input } from "@/components/ui/input";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from "@/components/ui/alert-dialog";
-import { Undo2, Redo2, Settings, Settings2, Download, FilePlus2, House, MessageSquareHeart, Share2, FileDown, FileUp, Sparkles, Search, HelpCircle } from "lucide-react";
+import { Undo2, Redo2, Settings, Settings2, Download, FilePlus2, House, MessageSquareHeart, Share2, FileDown, FileUp, Search, HelpCircle } from "lucide-react";
 import { toast } from "sonner";
 import { useProject, currentSnapshot, saveToStorage, setActiveProject } from "@/lib/editor/store";
 import { useSaveStatus } from "@/lib/editor/saveStatus";
@@ -88,6 +88,7 @@ export function TopBar({
           className="ml-0.5 h-7 gap-1 px-1.5 text-[11px] sm:ml-1 sm:px-2 text-zinc-400 hover:text-zinc-200"
           onClick={onExit}
           title={t("tb.homeHint")}
+          aria-label={t("tb.home")}
         >
           <House className="h-3.5 w-3.5" /> <span className="hidden min-[480px]:inline">{t("tb.home")}</span>
         </Button>
@@ -97,7 +98,7 @@ export function TopBar({
       <Input
         value={project.name}
         onChange={(e) => useProject.setState({ project: { ...project, name: e.target.value } })}
-        className="h-7 w-16 min-w-0 flex-1 min-[380px]:w-24 border-transparent min-[480px]:w-40 sm:flex-none bg-transparent px-2 text-sm text-zinc-300 hover:border-[#2a3546] focus-visible:border-[#2a3546] focus-visible:ring-0 sm:w-56 font-medium"
+        className="h-7 w-16 min-w-6 flex-1 min-[380px]:w-24 border-transparent min-[480px]:w-40 sm:flex-none bg-transparent px-2 text-sm text-zinc-300 hover:border-[#2a3546] focus-visible:border-[#2a3546] focus-visible:ring-0 sm:w-56 font-medium"
         aria-label={t("tb.projectName")}
         title={t("tb.projectName")}
       />
@@ -162,9 +163,9 @@ export function TopBar({
 
       <Popover open={open} onOpenChange={setOpen}>
         <PopoverTrigger asChild>
-          <Button variant="outline" size="sm" className="h-7 gap-1.5 border-[#232d3d] bg-[#0c1017] px-2.5 text-xs text-zinc-300 hover:bg-[#141a24]">
+          <Button variant="outline" size="sm" aria-label={t("tb.aspectRatio")} title={t("tb.aspectRatio")} className="h-7 gap-1.5 border-[#232d3d] bg-[#0c1017] px-1.5 text-xs text-zinc-300 hover:bg-[#141a24] min-[420px]:px-2.5">
             <Settings2 className="h-3 w-3 text-zinc-400" />
-            <span>{aspectKeyOf(project.width, project.height) ?? `${project.width}×${project.height}`}<span className="hidden min-[560px]:inline"> · {project.fps}fps</span></span>
+            <span className="hidden min-[380px]:inline">{aspectKeyOf(project.width, project.height) ?? `${project.width}×${project.height}`}<span className="hidden min-[560px]:inline"> · {project.fps}fps</span></span>
           </Button>
         </PopoverTrigger>
         <PopoverContent className="w-[min(16rem,calc(100dvw-1rem))] border-[#232d3d] bg-[#0c1017] p-2 text-zinc-200">
@@ -175,6 +176,7 @@ export function TopBar({
               return (
                 <button
                   key={a.key}
+                  aria-pressed={isSelected}
                   onClick={() => {
                     setProject({ width: a.w, height: a.h });
                     setOpen(false);
@@ -197,6 +199,7 @@ export function TopBar({
             {[24, 30, 60].map((f) => (
               <button
                 key={f}
+                aria-pressed={project.fps === f}
                 onClick={() => setProject({ fps: f })}
                 className={`gc-choice flex-1 rounded-md px-2 py-1.5 text-xs ${
                   project.fps === f ? "bg-[var(--gc-accent)] text-black font-semibold" : "text-zinc-300 hover:bg-[#141a24]"
@@ -210,16 +213,6 @@ export function TopBar({
       </Popover>
 
       <div className="ml-auto flex items-center gap-1.5">
-        <Button
-          variant="outline"
-          size="sm"
-          className="hidden h-7 gap-1.5 border-[var(--gc-accent-50)] min-[900px]:inline-flex bg-[var(--gc-accent-10)] px-2.5 text-xs font-semibold text-[var(--gc-accent)] hover:bg-[var(--gc-accent-20)]"
-          onClick={() => window.dispatchEvent(new CustomEvent("galaxycut:openshortswizard"))}
-          title={t("tb.shortAiHint")}
-        >
-          <Sparkles className="h-3.5 w-3.5" />
-          <span className="hidden min-[1500px]:inline">{t("tb.shortAi")}</span>
-        </Button>
         <Button
           variant="outline"
           size="icon"
@@ -236,6 +229,7 @@ export function TopBar({
           className="hidden h-7 gap-1.5 border-[#232d3d] bg-[#0c1017] px-2.5 text-xs text-zinc-300 hover:bg-[#141a24] min-[1500px]:inline-flex"
           onClick={() => setFeedbackOpen(true)}
           title={t("tb.feedback")}
+          aria-label={t("tb.feedback")}
         >
           <MessageSquareHeart className="h-3.5 w-3.5 text-rose-400" />
           <span className="hidden sm:inline">{t("tb.feedback")}</span>
@@ -244,7 +238,7 @@ export function TopBar({
         <Button
           variant="outline"
           size="icon"
-          className="h-7 w-7 shrink-0 border-[#232d3d] bg-[#0c1017] text-zinc-300 hover:bg-[#141a24]"
+          className="hidden h-7 w-7 shrink-0 border-[#232d3d] bg-[#0c1017] text-zinc-300 hover:bg-[#141a24] min-[380px]:inline-flex"
           onClick={() => window.dispatchEvent(new CustomEvent(TUTORIAL_OPEN_EVENT))}
           title={tutorialLabel}
           aria-label={tutorialLabel}
@@ -258,6 +252,7 @@ export function TopBar({
           className="h-7 gap-1.5 border-[#232d3d] bg-[#0c1017] px-2.5 text-xs text-zinc-300 hover:bg-[#141a24]"
           onClick={() => setSettingsOpen(true)}
           title={t("tb.settings")}
+          aria-label={t("tb.settings")}
         >
           <Settings className="h-3.5 w-3.5 text-zinc-400" />
           <span className="hidden min-[1600px]:inline">{t("tb.settings")}</span>
@@ -270,6 +265,7 @@ export function TopBar({
               size="sm"
               className="hidden h-7 gap-1.5 border-[#232d3d] bg-[#0c1017] px-2.5 text-xs text-zinc-300 hover:bg-[#141a24] min-[1600px]:inline-flex"
               title={t("tb.clear")}
+              aria-label={t("tb.clear")}
             >
               <FilePlus2 className="h-3.5 w-3.5 text-zinc-400" />
               <span className="hidden sm:inline">{t("tb.clear")}</span>
@@ -314,6 +310,7 @@ export function TopBar({
           <FileUp className="h-3.5 w-3.5" />
           <input
             type="file"
+            aria-label={t("ed.importBackup")}
             accept=".json,application/json"
             className="hidden"
             onChange={(e) => {
@@ -330,6 +327,7 @@ export function TopBar({
           className="hidden h-7 gap-1.5 border-[#232d3d] bg-[#0c1017] px-2.5 text-xs text-zinc-300 hover:bg-[#141a24] min-[1500px]:inline-flex"
           onClick={() => setShareOpen(true)}
           title={t("tb.share")}
+          aria-label={t("tb.share")}
         >
           <Share2 className="h-3.5 w-3.5 text-[var(--gc-accent)]" />
           <span className="hidden min-[1600px]:inline">{t("tb.share")}</span>
@@ -339,7 +337,7 @@ export function TopBar({
           size="sm"
           data-tutorial="export"
           onClick={onExport}
-          className="gc-cta h-7 gap-1.5 bg-[var(--gc-accent)] px-3 text-xs font-semibold text-black hover:bg-[var(--gc-accent-hover)]"
+          className="gc-cta h-7 shrink-0 gap-1.5 bg-[var(--gc-accent)] px-2 min-[420px]:px-3 text-xs font-semibold text-black hover:bg-[var(--gc-accent-hover)]"
         >
           <Download className="h-3.5 w-3.5" />
           <span>{t("tb.export")}</span>

@@ -6,7 +6,7 @@
   "main": "main.js",
   "repository": {
     "type": "git",
-    "url": "https://github.com/lucasgabrieldevgg/galaxycut.git",
+    "url": "https://github.com/lucsdevgg/galaxycut.git",
     "directory": "desktop"
   },
   "scripts": {

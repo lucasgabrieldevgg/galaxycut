@@ -217,13 +217,13 @@ export function TransformVoiceDialog({ open, onOpenChange }: { open: boolean; on
             <span>{t("vfx.intensity")}</span>
             <span className="font-mono text-fuchsia-400">{Math.round(intensity * 100)}%</span>
           </div>
-          <Slider value={[intensity]} min={0.2} max={1} step={0.05} onValueChange={(v) => setIntensity(v[0])} className="mt-1" />
+          <Slider aria-label={t("vfx.intensity")} value={[intensity]} min={0.2} max={1} step={0.05} onValueChange={(v) => setIntensity(v[0])} className="mt-1" />
         </div>
 
         {/* opções */}
         <label className="flex items-center justify-between rounded-lg border border-[#232d3d] bg-[#0e1320] px-3 py-2">
           <span className="text-[11px] text-zinc-300">{t("vt.muteOriginal")}</span>
-          <Switch checked={muteOriginal} onCheckedChange={setMuteOriginal} />
+          <Switch aria-label={t("vt.muteOriginal")} checked={muteOriginal} onCheckedChange={setMuteOriginal} />
         </label>
 
         {/* progresso */}

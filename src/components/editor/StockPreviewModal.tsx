@@ -207,7 +207,9 @@ export function StockPreviewModal({ item, open, onOpenChange, onAddStock }: Stoc
                   ? "bg-amber-400/20 text-amber-300 border border-amber-400/50 hover:bg-amber-400/30"
                   : "border border-[#2a3546] text-zinc-300 hover:text-amber-300 hover:bg-[#1a2230]"
               }`}
-              title={isFavorite ? "Remover dos Favoritos" : "Favoritar"}
+              title={isFavorite ? t("a11y.unfavorite") : t("a11y.favorite")}
+              aria-label={isFavorite ? t("a11y.unfavorite") : t("a11y.favorite")}
+              aria-pressed={isFavorite}
             >
               <Star className={`h-3.5 w-3.5 ${isFavorite ? "fill-amber-400 text-amber-400" : ""}`} />
               <span className="hidden sm:inline">{isFavorite ? "Favorito" : "Favoritar"}</span>
@@ -218,8 +220,8 @@ export function StockPreviewModal({ item, open, onOpenChange, onAddStock }: Stoc
               variant="ghost"
               onClick={() => onOpenChange(false)}
               className="h-8 w-8 text-zinc-400 hover:text-zinc-100 hover:bg-[#1c2430] rounded-lg"
-              title="Fechar (Esc)"
-              aria-label="Fechar"
+              title={t("a11y.closeEsc")}
+              aria-label={t("misc.close")}
             >
               <X className="h-4 w-4" />
             </Button>
@@ -328,8 +330,9 @@ export function StockPreviewModal({ item, open, onOpenChange, onAddStock }: Stoc
                 type="button"
                 onClick={toggleFullscreen}
                 className="absolute right-3 top-3 z-20 flex h-8 w-8 items-center justify-center rounded-md bg-black/60 text-white/80 backdrop-blur-xs transition hover:bg-black/80 hover:text-white shadow"
-                title={isFullscreen ? "Sair da Tela Cheia" : "Tela Cheia"}
-                aria-label="Tela Cheia"
+                title={isFullscreen ? t("a11y.exitFullscreen") : t("a11y.fullscreen")}
+                aria-label={isFullscreen ? t("a11y.exitFullscreen") : t("a11y.fullscreen")}
+                aria-pressed={isFullscreen}
               >
                 {isFullscreen ? <Minimize className="h-4 w-4" /> : <Maximize className="h-4 w-4" />}
               </button>
@@ -357,7 +360,7 @@ export function StockPreviewModal({ item, open, onOpenChange, onAddStock }: Stoc
                 if (el) el.currentTime = v;
               }}
               className="gc-range h-2 flex-1 min-w-0 cursor-pointer accent-[var(--gc-accent)]"
-              aria-label="Posição do áudio/vídeo"
+              aria-label={t("lib.position")}
             />
             <span className="font-mono text-xs tabular-nums text-zinc-500 w-12 shrink-0">
               {fmt(dur)}
@@ -367,7 +370,9 @@ export function StockPreviewModal({ item, open, onOpenChange, onAddStock }: Stoc
               size="icon"
               className={`h-7 w-7 shrink-0 transition ${loop ? "text-[var(--gc-accent)] bg-[var(--gc-accent-20)]" : "text-zinc-500 hover:text-zinc-300"}`}
               onClick={() => setLoop((l) => !l)}
-              title={loop ? "Repetição ativada (Loop)" : "Repetir áudio/vídeo"}
+              title={loop ? t("a11y.loopOn") : t("a11y.loop")}
+              aria-label={loop ? t("a11y.loopOn") : t("a11y.loop")}
+              aria-pressed={loop}
             >
               <Repeat className="h-3.5 w-3.5" />
             </Button>
@@ -382,7 +387,8 @@ export function StockPreviewModal({ item, open, onOpenChange, onAddStock }: Stoc
                 size="icon"
                 className="h-8 w-8 text-zinc-400 hover:text-white hover:bg-[#1c2430] rounded-lg"
                 onClick={() => skip(-5)}
-                title="Voltar 5s"
+                title={t("lib.back5")}
+                aria-label={t("lib.back5")}
               >
                 <RotateCcw className="h-4 w-4" />
               </Button>
@@ -390,7 +396,8 @@ export function StockPreviewModal({ item, open, onOpenChange, onAddStock }: Stoc
                 size="icon"
                 onClick={togglePlay}
                 className="h-9 w-9 sm:h-10 sm:w-10 rounded-full bg-[var(--gc-accent)] text-black hover:bg-[var(--gc-accent-hover)] font-bold shadow-md transition hover:scale-105"
-                title={playing ? "Pausar" : "Tocar"}
+                title={playing ? t("lib.pause") : t("lib.play")}
+                aria-label={playing ? t("lib.pause") : t("lib.play")}
               >
                 {playing ? <Pause className="h-4 w-4 sm:h-5 sm:w-5 fill-current" /> : <Play className="ml-0.5 h-4 w-4 sm:h-5 sm:w-5 fill-current" />}
               </Button>
@@ -399,7 +406,8 @@ export function StockPreviewModal({ item, open, onOpenChange, onAddStock }: Stoc
                 size="icon"
                 className="h-8 w-8 text-zinc-400 hover:text-white hover:bg-[#1c2430] rounded-lg"
                 onClick={() => skip(5)}
-                title="Avançar 5s"
+                title={t("lib.fwd5")}
+                aria-label={t("lib.fwd5")}
               >
                 <RotateCw className="h-4 w-4" />
               </Button>
@@ -411,7 +419,9 @@ export function StockPreviewModal({ item, open, onOpenChange, onAddStock }: Stoc
                   size="icon"
                   className="h-8 w-8 text-zinc-400 hover:text-white hover:bg-[#1c2430] rounded-lg"
                   onClick={() => setMuted((m) => !m)}
-                  title={muted ? "Ativar Som" : "Mudo"}
+                  title={muted ? t("lib.unmute") : t("lib.mute")}
+                  aria-label={muted ? t("lib.unmute") : t("lib.mute")}
+                  aria-pressed={muted}
                 >
                   {muted || volume === 0 ? <VolumeX className="h-4 w-4 text-red-400" /> : <Volume2 className="h-4 w-4" />}
                 </Button>
@@ -427,7 +437,7 @@ export function StockPreviewModal({ item, open, onOpenChange, onAddStock }: Stoc
                     if (muted && v > 0) setMuted(false);
                   }}
                   className="gc-range h-1.5 w-16 sm:w-20 cursor-pointer accent-[var(--gc-accent)] hidden sm:inline-block"
-                  aria-label="Volume"
+                  aria-label={t("ins.volume")}
                 />
               </div>
             </div>

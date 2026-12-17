@@ -20,7 +20,6 @@ export interface CommandDef {
 
 export const COMMANDS: CommandDef[] = [
   // montar / IA
-  { id: "shortsWizard", labelKey: "cp.cmdShortsWizard", groupKey: "cp.groupCreate", keywords: "short galaxiatop montar automatico ai gravei narracao gameplay poses" },
   { id: "guidedShort", labelKey: "cp.cmdGuided", groupKey: "cp.groupCreate", keywords: "primeiro short guiado tutorial passo a passo comecar" },
   { id: "templates", labelKey: "cp.cmdTemplates", groupKey: "cp.groupCreate", keywords: "template modelo preset shorts formato vertical legenda viral" },
   { id: "tts", labelKey: "cp.cmdTts", groupKey: "cp.groupCreate", keywords: "tts voz texto fala narrar piper portugues locução locutora" },

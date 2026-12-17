@@ -4,7 +4,7 @@
 import { useMemo, useState } from "react";
 import { Drum, Loader2 } from "lucide-react";
 import { toast } from "sonner";
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { useProject } from "@/lib/editor/store";
 import { registry } from "@/lib/editor/media";
@@ -93,15 +93,17 @@ export function BeatSyncDialog({ open, onClose }: { open: boolean; onClose: () =
           <DialogTitle className="flex items-center gap-2 text-base">
             <Drum className="h-4 w-4 text-[var(--gc-accent)]" /> {t("beat.title")}
           </DialogTitle>
+          <DialogDescription className="sr-only">{t("beat.hint")}</DialogDescription>
         </DialogHeader>
         <p className="text-xs text-zinc-400">{t("beat.hint")}</p>
         {musicClips.length === 0 ? (
           <p className="text-sm text-zinc-300">{t("beat.noMusic")}</p>
         ) : (
           <>
-            <label className="flex flex-col gap-1 text-xs text-zinc-400">
+            <label htmlFor="beat-music" className="flex flex-col gap-1 text-xs text-zinc-400">
               {t("beat.pickMusic")}
               <select
+                id="beat-music"
                 value={selected?.id ?? ""}
                 onChange={(e) => {
                   setMusicClipId(e.target.value);

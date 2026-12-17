@@ -3,7 +3,7 @@
 "use client";
 
 import { Check, Sparkles } from "lucide-react";
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { useProject, usePlayback } from "@/lib/editor/store";
 import { useSettings } from "@/lib/editor/settings";
@@ -64,10 +64,12 @@ export function GuidedShort({ open, onClose }: { open: boolean; onClose: () => v
           <DialogTitle className="flex items-center gap-2 text-base">
             <Sparkles className="h-4 w-4 text-[var(--gc-accent)]" /> {t("gd.title")}
           </DialogTitle>
+          <DialogDescription className="sr-only">{t("a11y.guidedDesc")}</DialogDescription>
         </DialogHeader>
         <div
           className="h-1.5 overflow-hidden rounded-full bg-[#1c2430]"
           role="progressbar"
+          aria-label={t("gd.title")}
           aria-valuenow={Math.round(progress * 100)}
           aria-valuemin={0}
           aria-valuemax={100}

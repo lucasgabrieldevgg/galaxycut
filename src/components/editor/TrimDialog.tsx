@@ -506,6 +506,7 @@ function TrimDialogInner({
             onClick={togglePlay}
             className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[var(--gc-accent)] text-black transition hover:brightness-110"
             title={playing ? t("trim.pause") : t("trim.play")}
+            aria-label={playing ? t("trim.pause") : t("trim.play")}
           >
             {playing ? <Pause className="h-4 w-4" /> : <Play className="ml-0.5 h-4 w-4" />}
           </button>
@@ -643,6 +644,7 @@ function TrimDialogInner({
                     disabled={parts.length <= 1}
                     className="text-zinc-600 transition hover:text-red-400 disabled:opacity-30"
                     title={t("trim.removePart")}
+                    aria-label={t("trim.removePart")}
                   >
                     <X className="h-3 w-3" />
                   </button>

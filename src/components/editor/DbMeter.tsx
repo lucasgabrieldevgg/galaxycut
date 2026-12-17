@@ -6,6 +6,7 @@
 import { useEffect, useRef } from "react";
 import { usePlayback } from "@/lib/editor/store";
 import { engine } from "@/lib/editor/playback";
+import { useT } from "@/lib/editor/i18n";
 
 const MIN_DB = -60;
 
@@ -52,6 +53,7 @@ export function DbMeter({
   const peakRef = useRef<HTMLDivElement>(null);
   const numRef = useRef<HTMLSpanElement>(null);
   const hostRef = useRef<HTMLDivElement>(null);
+  const t = useT();
 
   useEffect(() => {
     let raf = 0;
@@ -101,6 +103,7 @@ export function DbMeter({
       if (numRef.current) numRef.current.textContent = `${fmtDb(db)} dB`;
       if (hostRef.current) {
         hostRef.current.title = db > MIN_DB ? `Som neste ponto: ${fmtDb(db)} dB` : "Silêncio nesta parte";
+        hostRef.current.setAttribute("aria-valuenow", String(Math.round(db)));
       }
       raf = requestAnimationFrame(loop);
     };
@@ -109,7 +112,7 @@ export function DbMeter({
   }, [mode, analyser, getLevel]);
 
   return (
-    <div ref={hostRef} className={`select-none ${className}`} aria-label={label ?? "Medidor de áudio"}>
+    <div ref={hostRef} className={`select-none ${className}`} aria-label={label ?? t("a11y.audioMeter")} role="meter" aria-valuemin={-60} aria-valuemax={0} aria-valuenow={-60}>
       <div className="flex items-center gap-1.5">
         {/* barra */}
         <div className="relative h-3.5 min-w-0 flex-1 overflow-hidden rounded-[3px] border border-[#232d3d] bg-[#0a0d14]">

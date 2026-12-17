@@ -140,6 +140,7 @@ export function BatchAudioDialog({ open, onOpenChange }: { open: boolean; onOpen
             <button
               type="button"
               onClick={() => setActionType("obs_enhance")}
+              aria-pressed={actionType === "obs_enhance"}
               className={`flex flex-col items-center justify-center p-2.5 rounded-lg border text-center transition-colors ${
                 actionType === "obs_enhance"
                   ? "border-[var(--gc-accent)] bg-[var(--gc-accent)]/15 text-white"
@@ -157,6 +158,7 @@ export function BatchAudioDialog({ open, onOpenChange }: { open: boolean; onOpen
                 setActionType("custom_filters");
                 setCustomFiltersOpen(true);
               }}
+              aria-pressed={actionType === "custom_filters"}
               className={`flex flex-col items-center justify-center p-2.5 rounded-lg border text-center transition-colors ${
                 actionType === "custom_filters"
                   ? "border-[var(--gc-accent)] bg-[var(--gc-accent)]/15 text-white"
@@ -171,6 +173,7 @@ export function BatchAudioDialog({ open, onOpenChange }: { open: boolean; onOpen
             <button
               type="button"
               onClick={() => setActionType("voice_fx")}
+              aria-pressed={actionType === "voice_fx"}
               className={`flex flex-col items-center justify-center p-2.5 rounded-lg border text-center transition-colors ${
                 actionType === "voice_fx"
                   ? "border-[var(--gc-accent)] bg-[var(--gc-accent)]/15 text-white"
@@ -185,6 +188,7 @@ export function BatchAudioDialog({ open, onOpenChange }: { open: boolean; onOpen
             <button
               type="button"
               onClick={() => setActionType("remove")}
+              aria-pressed={actionType === "remove"}
               className={`flex flex-col items-center justify-center p-2.5 rounded-lg border text-center transition-colors ${
                 actionType === "remove"
                   ? "border-red-500 bg-red-500/15 text-white"
@@ -207,6 +211,7 @@ export function BatchAudioDialog({ open, onOpenChange }: { open: boolean; onOpen
                     key={fx.id}
                     type="button"
                     title={t(fx.descKey)}
+                    aria-pressed={batchVoiceFx === fx.id}
                     onClick={() => setBatchVoiceFx(fx.id)}
                     className={`rounded-full border px-2 py-0.5 text-[10px] transition ${
                       batchVoiceFx === fx.id
@@ -299,6 +304,7 @@ export function BatchAudioDialog({ open, onOpenChange }: { open: boolean; onOpen
                               <input
                                 type="checkbox"
                                 checked={isSelected}
+                                aria-label={clipName}
                                 onChange={(e) => {
                                   e.stopPropagation();
                                   toggleClip(clip.id);
@@ -373,8 +379,8 @@ export function BatchAudioDialog({ open, onOpenChange }: { open: boolean; onOpen
           setCustomFilters(f);
           setActionType("custom_filters");
         }}
-        title="Configurar Filtros de Áudio (Estilo OBS)"
-        description="Defina os parâmetros que serão aplicados aos clipes selecionados no lote."
+        title={t("a11y.batchFiltersTitle")}
+        description={t("a11y.batchFiltersDesc")}
       />
     </>
   );

@@ -249,7 +249,7 @@ export function SubtitleDialog() {
             <div className="flex flex-col justify-center rounded-lg border border-[#2a3546] bg-[#0e1320] px-3 py-1.5">
               <span className="text-[10px] text-zinc-500">{t("sub.source")}</span>
               <Select value={scope} onValueChange={(v: "all" | "selected") => setScope(v)} disabled={job.running}>
-                <SelectTrigger className="h-7 w-full border-[#2a3546] bg-[#121722] text-xs text-zinc-200 p-1">
+                <SelectTrigger aria-label={t("sub.source")} className="h-7 w-full border-[#2a3546] bg-[#121722] text-xs text-zinc-200 p-1">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent className="border-[#232d3d] bg-[#121722] text-zinc-200">
@@ -267,7 +267,7 @@ export function SubtitleDialog() {
             <div className="flex flex-col justify-center rounded-lg border border-[#2a3546] bg-[#0e1320] px-3 py-1.5">
               <span className="text-[10px] text-zinc-500">{t("sub.language")}</span>
               <Select value={lang} onValueChange={setLang} disabled={job.running}>
-                <SelectTrigger className="h-7 w-full border-[#2a3546] bg-[#121722] text-xs text-zinc-200 p-1">
+                <SelectTrigger aria-label={t("sub.language")} className="h-7 w-full border-[#2a3546] bg-[#121722] text-xs text-zinc-200 p-1">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent className="max-h-72 border-[#232d3d] bg-[#121722] text-zinc-200">
@@ -389,8 +389,9 @@ export function SubtitleDialog() {
               {/* Cor do Texto com Paleta Rápida */}
               <div>
                 <div className="flex items-center justify-between mb-1">
-                  <Label className="text-[11px] text-zinc-400">Cor do Texto Principal:</Label>
+                  <Label htmlFor="sub-text-color" className="text-[11px] text-zinc-400">Cor do Texto Principal:</Label>
                   <input
+                    id="sub-text-color"
                     type="color"
                     value={customStyle.color || "#FFFFFF"}
                     onChange={(e) => updateStyle({ color: e.target.value })}
@@ -403,11 +404,13 @@ export function SubtitleDialog() {
                       key={hex}
                       type="button"
                       onClick={() => updateStyle({ color: hex })}
+                      aria-pressed={customStyle.color === hex}
                       style={{ backgroundColor: hex }}
                       className={`h-5 w-5 rounded-md border transition ${
                         customStyle.color === hex ? "border-white ring-2 ring-[var(--gc-accent)] scale-110" : "border-zinc-700 hover:scale-105"
                       }`}
                       title={hex}
+                      aria-label={`${t("a11y.color")} ${hex}`}
                     />
                   ))}
                 </div>
@@ -417,8 +420,9 @@ export function SubtitleDialog() {
               {customStyle.highlightAnim !== "none" && (
                 <div>
                   <div className="flex items-center justify-between mb-1">
-                    <Label className="text-[11px] text-zinc-400">Cor de Destaque (Palavra Ativa):</Label>
+                    <Label htmlFor="sub-highlight-color" className="text-[11px] text-zinc-400">Cor de Destaque (Palavra Ativa):</Label>
                     <input
+                      id="sub-highlight-color"
                       type="color"
                       value={customStyle.highlightColor || "#FACC15"}
                       onChange={(e) => updateStyle({ highlightColor: e.target.value })}
@@ -431,11 +435,13 @@ export function SubtitleDialog() {
                         key={hex}
                         type="button"
                         onClick={() => updateStyle({ highlightColor: hex })}
+                        aria-pressed={customStyle.highlightColor === hex}
                         style={{ backgroundColor: hex }}
                         className={`h-5 w-5 rounded-md border transition ${
                           customStyle.highlightColor === hex ? "border-white ring-2 ring-[var(--gc-accent)] scale-110" : "border-zinc-700 hover:scale-105"
                         }`}
                         title={hex}
+                        aria-label={`${t("a11y.color")} ${hex}`}
                       />
                     ))}
                   </div>
@@ -445,11 +451,12 @@ export function SubtitleDialog() {
               {/* Contorno (Stroke) */}
               <div>
                 <div className="flex items-center justify-between mb-1">
-                  <Label className="text-[11px] text-zinc-400">Contorno / Traço:</Label>
+                  <Label htmlFor="sub-stroke-color" className="text-[11px] text-zinc-400">Contorno / Traço:</Label>
                   <div className="flex items-center gap-2">
                     <span className="text-[10px] font-mono text-zinc-400">{customStyle.strokeW || 0}px</span>
                     <input
                       type="color"
+                      id="sub-stroke-color"
                       value={customStyle.strokeColor || "#000000"}
                       onChange={(e) => updateStyle({ strokeColor: e.target.value })}
                       className="h-5 w-8 cursor-pointer rounded border border-[#2a3546] bg-transparent p-0.5"
@@ -461,6 +468,7 @@ export function SubtitleDialog() {
                   min={0}
                   max={20}
                   step={1}
+                  aria-label={t("a11y.strokeWidth")}
                   onValueChange={(v) => updateStyle({ strokeW: v[0] })}
                   className="py-1 mb-1.5"
                 />
@@ -470,11 +478,13 @@ export function SubtitleDialog() {
                       key={hex}
                       type="button"
                       onClick={() => updateStyle({ strokeColor: hex, strokeW: customStyle.strokeW || 8 })}
+                      aria-pressed={customStyle.strokeColor === hex}
                       style={{ backgroundColor: hex }}
                       className={`h-5 w-5 rounded-md border transition ${
                         customStyle.strokeColor === hex ? "border-white ring-2 ring-[var(--gc-accent)] scale-110" : "border-zinc-700 hover:scale-105"
                       }`}
                       title={hex}
+                      aria-label={`${t("a11y.color")} ${hex}`}
                     />
                   ))}
                 </div>
@@ -511,7 +521,7 @@ export function SubtitleDialog() {
                     value={customStyle.font}
                     onValueChange={(v) => updateStyle({ font: v })}
                   >
-                    <SelectTrigger className="h-8 border-[#2a3546] bg-[#121722] text-xs">
+                    <SelectTrigger aria-label={t("ins.font")} className="h-8 border-[#2a3546] bg-[#121722] text-xs">
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent className="max-h-60 border-[#232d3d] bg-[#121722] text-zinc-200">
@@ -530,7 +540,9 @@ export function SubtitleDialog() {
                       className={`h-8 w-8 rounded border text-xs font-bold transition flex items-center justify-center ${
                         customStyle.bold ? "border-[var(--gc-accent)] bg-[var(--gc-accent-10)] text-[var(--gc-accent)]" : "border-[#2a3546] text-zinc-400"
                       }`}
-                      title="Negrito"
+                      title={t("ins.bold")}
+                      aria-label={t("ins.bold")}
+                      aria-pressed={!!customStyle.bold}
                     >
                       B
                     </button>
@@ -540,7 +552,9 @@ export function SubtitleDialog() {
                       className={`h-8 w-8 rounded border text-xs italic transition flex items-center justify-center ${
                         customStyle.italic ? "border-[var(--gc-accent)] bg-[var(--gc-accent-10)] text-[var(--gc-accent)]" : "border-[#2a3546] text-zinc-400"
                       }`}
-                      title="Itálico"
+                      title={t("ins.italic")}
+                      aria-label={t("ins.italic")}
+                      aria-pressed={!!customStyle.italic}
                     >
                       I
                     </button>
@@ -550,7 +564,9 @@ export function SubtitleDialog() {
                       className={`h-8 w-8 rounded border text-[10px] font-bold transition flex items-center justify-center ${
                         customStyle.uppercase ? "border-[var(--gc-accent)] bg-[var(--gc-accent-10)] text-[var(--gc-accent)]" : "border-[#2a3546] text-zinc-400"
                       }`}
-                      title="CAIXA ALTA"
+                      title={t("a11y.uppercase")}
+                      aria-label={t("a11y.uppercase")}
+                      aria-pressed={!!customStyle.uppercase}
                     >
                       TT
                     </button>
@@ -566,6 +582,7 @@ export function SubtitleDialog() {
                   min={30}
                   max={120}
                   step={2}
+                  aria-label={t("a11y.fontSize")}
                   onValueChange={(v) => updateStyle({ size: v[0] })}
                   className="py-1"
                 />
@@ -640,7 +657,7 @@ export function SubtitleDialog() {
                 </span>
                 <span className="font-mono text-[var(--gc-accent)]">{pct}%</span>
               </div>
-              <Progress value={pct} className="h-1.5 bg-[#0a0d14]" />
+              <Progress value={pct} aria-label={stageLabel} className="h-1.5 bg-[#0a0d14]" />
               <p className="text-[10px] text-zinc-500">
                 {job.stage === "transcribe" && job.perWinSec
                   ? t("sub.runningEta", { s: job.perWinSec, left: Math.max(0, (job.windows ?? 1) - (job.window ?? 1) + 1) })

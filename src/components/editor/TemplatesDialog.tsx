@@ -4,7 +4,7 @@
 import { useState } from "react";
 import { LayoutTemplate, Check } from "lucide-react";
 import { toast } from "sonner";
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { useProject, usePlayback } from "@/lib/editor/store";
 import { useSettings } from "@/lib/editor/settings";
 import { engine } from "@/lib/editor/playback";
@@ -70,6 +70,7 @@ export function TemplatesDialog({ open, onClose }: { open: boolean; onClose: () 
           <DialogTitle className="flex items-center gap-2 text-base">
             <LayoutTemplate className="h-4 w-4 text-[var(--gc-accent)]" /> {t("tpl.title")}
           </DialogTitle>
+          <DialogDescription className="sr-only">{t("tpl.hint")}</DialogDescription>
         </DialogHeader>
         <p className="text-xs text-zinc-400">{t("tpl.hint")}</p>
         <div className="flex flex-col gap-1.5">

@@ -182,6 +182,7 @@ export function ShareDialog({ open, onOpenChange }: { open: boolean; onOpenChang
             <div className="mt-3 flex gap-2">
               <Input
                 id="gc-share-link"
+                aria-label={t("share.linkFor")}
                 readOnly
                 value={link}
                 onFocus={(e) => e.target.select()}

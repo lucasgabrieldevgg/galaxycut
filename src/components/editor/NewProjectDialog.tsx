@@ -142,8 +142,9 @@ export function NewProjectDialog({
               <div className="mt-2 space-y-2 rounded-lg border border-[var(--gc-accent-30)] bg-[var(--gc-accent-5)] p-3">
                 <div className="grid grid-cols-2 gap-2">
                   <div>
-                    <Label className="mb-1 block text-[10px] text-zinc-400">{t("np.width")} (px)</Label>
+                    <Label htmlFor="np-custom-width" className="mb-1 block text-[10px] text-zinc-400">{t("np.width")} (px)</Label>
                     <Input
+                      id="np-custom-width"
                       type="text"
                       inputMode="numeric"
                       value={cw}
@@ -154,8 +155,9 @@ export function NewProjectDialog({
                     />
                   </div>
                   <div>
-                    <Label className="mb-1 block text-[10px] text-zinc-400">{t("np.height")} (px)</Label>
+                    <Label htmlFor="np-custom-height" className="mb-1 block text-[10px] text-zinc-400">{t("np.height")} (px)</Label>
                     <Input
+                      id="np-custom-height"
                       type="text"
                       inputMode="numeric"
                       value={ch}
@@ -176,8 +178,9 @@ export function NewProjectDialog({
             )}
           </div>
           <div>
-            <p className="mb-1.5 text-xs font-medium text-zinc-400">{t("np.nameLabel")}</p>
+            <Label htmlFor="np-project-name" className="mb-1.5 block text-xs font-medium text-zinc-400">{t("np.nameLabel")}</Label>
             <Input
+              id="np-project-name"
               value={title}
               onChange={(e) => setTitle(e.target.value)}
               placeholder={t("np.namePh")}
@@ -194,7 +197,7 @@ export function NewProjectDialog({
         </div>
 
         <DialogFooter className="sticky bottom-0 -mx-6 -mb-6 border-t border-[#232d3d] bg-[#0c1017] px-6 py-3">
-          <Button variant="outline" onClick={() => close(false)} className="border-[#2a3546] bg-transparent text-zinc-300 hover:bg-[#1c2430]">
+          <Button variant="outline" onClick={() => close(false)} aria-label={t("misc.cancel")} title={t("misc.cancel")} className="border-[#2a3546] bg-transparent text-zinc-300 hover:bg-[#1c2430]">
             ✕
           </Button>
           <Button

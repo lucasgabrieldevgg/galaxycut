@@ -37,7 +37,11 @@ export function ToolbarScroll({ className = "", children }: { className?: string
     };
   }, [update]);
 
-  const scrollBy = (dx: number) => ref.current?.scrollBy({ left: dx, behavior: "smooth" });
+  const scrollBy = (dx: number) =>
+    ref.current?.scrollBy({
+      left: dx,
+      behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth",
+    });
   const arrowCls =
     "absolute inset-y-0 z-20 flex w-9 items-center justify-center text-zinc-100 transition-opacity";
   return (

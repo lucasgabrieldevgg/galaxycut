@@ -312,6 +312,8 @@ function PlayerCore({
             className="h-6 w-6 shrink-0 text-zinc-400 hover:text-zinc-200 p-0"
             onClick={() => setMuted((m) => !m)}
             title={muted ? t("lib.unmute") : t("lib.mute")}
+            aria-label={muted ? t("lib.unmute") : t("lib.mute")}
+            aria-pressed={muted}
           >
             {muted ? <VolumeX className="h-3 w-3 text-red-400" /> : <Volume2 className="h-3 w-3" />}
           </Button>
@@ -337,6 +339,7 @@ function PlayerCore({
             disabled={adding}
             className="h-6 px-2 text-[10px] font-semibold bg-[var(--gc-accent)] hover:bg-[var(--gc-accent-hover)] text-black rounded shrink-0 shadow gap-1"
             title={t("lib.addToTimeline")}
+            aria-label={t("lib.addToTimeline")}
           >
             {adding ? <Loader2 className="h-3 w-3 animate-spin" /> : <Plus className="h-3 w-3" strokeWidth={3} />}
             <span className="hidden xs:inline">{t("lib.add")}</span>

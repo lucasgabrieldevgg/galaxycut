@@ -566,6 +566,7 @@ export function PreviewStage({ canvasRef }: { canvasRef: React.RefObject<HTMLCan
                     : "cursor-pointer border border-[var(--gc-accent-25)]"
             }`}
             style={{ aspectRatio: `${project.width} / ${project.height}` }}
+            role="img"
             aria-label={t("pv.preview")}
             title={editMode ? t("pv.editOn") : draggable ? t("pv.clickToEdit") : t("pv.play", { key: "▶" })}
           />
@@ -616,8 +617,7 @@ export function PreviewStage({ canvasRef }: { canvasRef: React.RefObject<HTMLCan
                 style={{ left: "50%", top: -26, width: 22, height: 22, marginLeft: -11, cursor: "grab", touchAction: "none" }}
                 onPointerDown={(e) => onHandleDown(e, "rotate")}
                 title={t("sc.scaleRotate")}
-                role="button"
-                aria-label={t("sc.scaleRotate")}
+                aria-hidden="true"
               >
                 <RotateCw className="h-3 w-3 text-black" />
               </div>
@@ -636,8 +636,7 @@ export function PreviewStage({ canvasRef }: { canvasRef: React.RefObject<HTMLCan
                   style={{ width: H, height: H, marginLeft: 0, cursor: c.cur, touchAction: "none" }}
                   onPointerDown={(e) => onHandleDown(e, "scale")}
                   title={t("pv.dragVideo")}
-                  role="button"
-                  aria-label={t("pv.dragVideo")}
+                  aria-hidden="true"
                 />
               ))}
             </div>
@@ -677,7 +676,7 @@ export function PreviewStage({ canvasRef }: { canvasRef: React.RefObject<HTMLCan
                 : t("pv.clickToEdit")}
             </span>
           )}
-          <button type="button" onClick={cycleSafeZone} title={t("pv.safeZones")} aria-pressed={safeZone!=="off"}
+          <button type="button" onClick={cycleSafeZone} title={t("pv.safeZones")} aria-label={t("pv.safeZones")} aria-pressed={safeZone!=="off"}
             className={`ml-1 flex h-7 items-center gap-1 rounded-md border px-1.5 text-[10px] font-medium ${safeZone!=="off" ? "border-amber-300/60 bg-amber-300/10 text-amber-200" : "border-[#2a3546] text-zinc-500"}`}>
             <Frame className="h-3 w-3" /><span className="hidden lg:inline">{safeZone==="off" ? t("pv.safeZones") : safeZone}</span>
           </button>
@@ -688,6 +687,7 @@ export function PreviewStage({ canvasRef }: { canvasRef: React.RefObject<HTMLCan
               data-gc-keepedit
               onClick={() => useSettings.getState().set({ magnetMove: !magnet })}
               title={magnet ? t("pv.magnetOn") : t("pv.magnetOff")}
+              aria-label={magnet ? t("pv.magnetOn") : t("pv.magnetOff")}
               aria-pressed={magnet}
               className={`ml-1 flex h-7 items-center gap-1 rounded-md border px-1.5 text-[10px] font-medium transition ${
                 magnet
@@ -707,7 +707,8 @@ export function PreviewStage({ canvasRef }: { canvasRef: React.RefObject<HTMLCan
                 onClick={() => prevKf && jumpToKf(prevKf.time)}
                 disabled={!prevKf}
                 className="flex h-5 w-5 items-center justify-center text-zinc-400 hover:text-amber-300 disabled:opacity-25 transition"
-                title="Losango anterior (◀◆)"
+                title={t("a11y.kfPrev")}
+                aria-label={t("a11y.kfPrev")}
               >
                 <ChevronLeft className="h-3 w-3" />
               </button>
@@ -719,7 +720,9 @@ export function PreviewStage({ canvasRef }: { canvasRef: React.RefObject<HTMLCan
                     ? "bg-amber-500 text-black shadow-[0_0_6px_rgba(245,158,11,0.5)] font-bold"
                     : "text-zinc-400 hover:text-amber-300 hover:bg-amber-500/10"
                 }`}
-                title={currentKf ? "Remover Losango ◆ neste ponto" : "Marcar Losango ◆ de animação aqui"}
+                title={currentKf ? t("a11y.kfRemove") : t("a11y.kfAdd")}
+                aria-label={currentKf ? t("a11y.kfRemove") : t("a11y.kfAdd")}
+                aria-pressed={!!currentKf}
               >
                 <Diamond className={`h-2.5 w-2.5 ${currentKf ? "fill-current" : ""}`} />
                 <span className="hidden lg:inline">{currentKf ? "◆ Ativo" : "+ ◆"}</span>
@@ -729,7 +732,8 @@ export function PreviewStage({ canvasRef }: { canvasRef: React.RefObject<HTMLCan
                 onClick={() => nextKf && jumpToKf(nextKf.time)}
                 disabled={!nextKf}
                 className="flex h-5 w-5 items-center justify-center text-zinc-400 hover:text-amber-300 disabled:opacity-25 transition"
-                title="Próximo losango (◆▶)"
+                title={t("a11y.kfNext")}
+                aria-label={t("a11y.kfNext")}
               >
                 <ChevronRight className="h-3 w-3" />
               </button>

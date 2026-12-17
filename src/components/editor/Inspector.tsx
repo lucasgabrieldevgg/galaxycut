@@ -2,7 +2,7 @@
 "use client";
 
 import { t as tr } from "@/lib/editor/i18n";
-import { ReactNode, useEffect, useRef, useState } from "react";
+import { ReactNode, useEffect, useRef, useState, type CSSProperties } from "react";
 import { Slider } from "@/components/ui/slider";
 import { Switch } from "@/components/ui/switch";
 import { Input } from "@/components/ui/input";
@@ -96,9 +96,9 @@ function Section({ title, children, onReset }: { title: string; children: ReactN
 
 /** caixa de número com setinhas: clicar soma/subtrai 1 passo; SEGURAR acelera sozinho */
 function NumStepper({
-  value, min, max, step, onChange, fmt,
+  label, value, min, max, step, onChange, fmt,
 }: {
-  value: number; min: number; max: number; step: number; onChange: (v: number) => void; fmt?: (v: number) => string;
+  label: string; value: number; min: number; max: number; step: number; onChange: (v: number) => void; fmt?: (v: number) => string;
 }) {
   const t = useT();
   const [text, setText] = useState<string | null>(null); // null = mostra o valor real
@@ -157,14 +157,14 @@ function NumStepper({
         }}
         inputMode="decimal"
         className="w-14 bg-transparent px-1.5 py-0.5 text-right font-mono text-[10px] tabular-nums text-zinc-300 outline-none"
-        aria-label="valor"
+        aria-label={`${label} (${t("ins.value")})`}
       />
       <span className="flex flex-col border-l border-[#2a3546]">
         {([1, -1] as const).map((dir) => (
           <button
             key={dir}
             type="button"
-            aria-label={dir === 1 ? "aumentar" : "diminuir"}
+            aria-label={dir === 1 ? `${label} +` : `${label} \u2212`}
             title={t("ins.stepperHint")}
             className={`flex h-[13px] w-4 items-center justify-center text-zinc-500 transition select-none hover:bg-[var(--gc-accent-15)] hover:text-[var(--gc-accent)] ${
               dir === -1 ? "border-t border-[#2a3546]" : ""
@@ -194,9 +194,10 @@ function SliderRow({
     <div>
       <div className="mb-1 flex items-center justify-between gap-2">
         <Label className="text-[11px] text-zinc-400">{label}</Label>
-        <NumStepper value={value} min={min} max={max} step={step} onChange={onChange} fmt={fmt} />
+        <NumStepper label={label} value={value} min={min} max={max} step={step} onChange={onChange} fmt={fmt} />
       </div>
       <Slider
+        aria-label={label}
         value={[value]}
         min={min}
         max={max}
@@ -214,6 +215,7 @@ function ToggleRow({ label, checked, onChange }: { label: string; checked: boole
     <div className="flex items-center justify-between">
       <Label className="text-[11px] text-zinc-400">{label}</Label>
       <Switch
+        aria-label={label}
         checked={checked}
         onCheckedChange={(v) => {
           useProject.getState().pushHistory();
@@ -256,10 +258,17 @@ function ColorRow({ label, value, onChange, allowNone, swatches }: { label: stri
               useProject.getState().pushHistory();
               onChange(c);
             }}
-            style={{ backgroundColor: c || "transparent" }}
-            className={`h-4 w-4 rounded-sm border transition ${value === c ? "border-white ring-1 ring-[var(--gc-accent)] scale-110" : "border-zinc-700 hover:scale-105"}`}
+            aria-label={`${label}: ${c || "Nenhum"}`}
+            aria-pressed={value === c}
+            className="flex h-6 w-6 min-h-6 min-w-6 items-center justify-center rounded-sm p-1"
             title={c || "Nenhum"}
-          />
+          >
+            <span
+              aria-hidden="true"
+              style={{ backgroundColor: c || "transparent" }}
+              className={`block h-4 w-4 rounded-sm border transition ${value === c ? "border-white ring-1 ring-[var(--gc-accent)] scale-110" : "border-zinc-700 hover:scale-105"}`}
+            />
+          </button>
         ))}
       </div>
     </div>
@@ -324,6 +333,58 @@ function CaptionPosRows({ clip, update }: { clip: Clip; update: (patch: Partial<
   );
 }
 
+
+const MASK_CLIP_PATH: Record<MaskShape, string> = {
+  none: "inset(0)",
+  circle: "ellipse(50% 50% at 50% 50%)",
+  rounded: "inset(0 round 22%)",
+  diamond: "polygon(50% 0, 100% 50%, 50% 100%, 0 50%)",
+  triangle: "polygon(50% 0, 100% 100%, 0 100%)",
+};
+const CHECKER: CSSProperties = {
+  backgroundImage: "linear-gradient(45deg,#1c2430 25%,transparent 25%),linear-gradient(-45deg,#1c2430 25%,transparent 25%),linear-gradient(45deg,transparent 75%,#1c2430 75%),linear-gradient(-45deg,transparent 75%,#1c2430 75%)",
+  backgroundColor: "#0e1320", backgroundSize: "10px 10px", backgroundPosition: "0 0,0 5px,5px -5px,-5px 0",
+};
+function PreviewFigure({ thumbnail, clipPath, blend }: { thumbnail?: string; clipPath?: string; blend?: BlendMode }) {
+  const style: CSSProperties = { clipPath, mixBlendMode: blend === "lighter" ? "plus-lighter" : blend };
+  return thumbnail
+    ? <img src={thumbnail} alt="" draggable={false} className="h-full w-full object-cover" style={style} />
+    : <span aria-hidden className="block h-full w-full bg-[linear-gradient(135deg,#38bdf8,#a855f7_55%,#facc15)]" style={style} />;
+}
+function MaskBlendPicker({ clip, thumbnail, update }: { clip: Clip; thumbnail?: string; update: (patch: Partial<Clip>) => void }) {
+  const t = useT();
+  const masks = ["none", "circle", "rounded", "diamond", "triangle"] as MaskShape[];
+  const tile = (active: boolean) => `group min-w-0 rounded-lg border p-1 text-center transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--gc-accent)] ${active ? "border-[var(--gc-accent)] bg-[var(--gc-accent-10)]" : "border-[#2a3546] hover:border-[#3a4759]"}`;
+  return (
+    <div className="space-y-3">
+      <div>
+        <span className="mb-1.5 block text-xs text-zinc-400">{t("ins.mask")}</span>
+        <div className="grid grid-cols-5 gap-1.5" role="group" aria-label={t("ins.mask")}>
+          {masks.map((m) => (
+            <button key={m} type="button" aria-pressed={(clip.maskShape ?? "none") === m} aria-label={`${t("ins.mask")}: ${t(`ins.mask.${m}` as never)}`} title={t(`ins.mask.${m}` as never)} onClick={() => update({ maskShape: m })} className={tile((clip.maskShape ?? "none") === m)}>
+              <span className="block aspect-[4/3] overflow-hidden rounded" style={CHECKER}><PreviewFigure thumbnail={thumbnail} clipPath={MASK_CLIP_PATH[m]} /></span>
+              <span className="mt-1 block truncate text-[9px] leading-tight text-zinc-300">{t(`ins.mask.${m}` as never)}</span>
+            </button>
+          ))}
+        </div>
+      </div>
+      <div>
+        <span className="mb-1.5 block text-xs text-zinc-400">{t("ins.blend")}</span>
+        <div className="grid grid-cols-4 gap-1.5" role="group" aria-label={t("ins.blend")}>
+          {BLEND_MODES.map((m) => (
+            <button key={m} type="button" aria-pressed={(clip.blendMode ?? "normal") === m} aria-label={`${t("ins.blend")}: ${m}`} onClick={() => update({ blendMode: m })} className={tile((clip.blendMode ?? "normal") === m)}>
+              <span className="relative block aspect-[4/3] overflow-hidden rounded bg-[linear-gradient(135deg,#f8fafc,#64748b_55%,#0f172a)]">
+                <PreviewFigure thumbnail={thumbnail} blend={m} />
+              </span>
+              <span className="mt-1 block truncate text-[9px] leading-tight text-zinc-300">{m}</span>
+            </button>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}
+
 function ClipInspector({ clip }: { clip: Clip }) {
   const t = useT();
   const [filtersOpen, setFiltersOpen] = useState(false);
@@ -334,6 +395,7 @@ function ClipInspector({ clip }: { clip: Clip }) {
 
   const isAV = clip.kind === "video" || clip.kind === "audio";
   const clips = useProject((s) => s.clips);
+  const thumbnail = useProject((s) => s.media.find((m) => m.id === clip.mediaId)?.thumbnail);
 
   // velocidade muda a duração mantendo o trecho da fonte
   const setSpeed = (v: number) => {
@@ -386,7 +448,7 @@ function ClipInspector({ clip }: { clip: Clip }) {
             value={clip.text.font}
             onValueChange={(v) => update({ text: { ...clip.text!, font: v } })}
           >
-            <SelectTrigger className="h-9 border-[#2a3546] bg-[#121722] text-sm" style={{ fontFamily: clip.text.font }}>
+            <SelectTrigger aria-label={t("ins.font")} className="h-9 border-[#2a3546] bg-[#121722] text-sm" style={{ fontFamily: clip.text.font }}>
               <SelectValue />
             </SelectTrigger>
             <SelectContent className="max-h-72 border-[#232d3d] bg-[#121722] text-zinc-200">
@@ -583,7 +645,7 @@ function ClipInspector({ clip }: { clip: Clip }) {
       {(clip.kind === "video" || clip.kind === "image") && (
         <Section
           title={t("ins.transform")}
-          onReset={() => update({ x: 0, y: 0, scale: 1, rotation: 0, opacity: 1, crop: undefined, flipH: false, flipV: false, blendMode: "normal" })}
+          onReset={() => update({ x: 0, y: 0, scale: 1, rotation: 0, opacity: 1, crop: undefined, flipH: false, flipV: false, blendMode: "normal", maskShape: "none" })}
         >
           <SliderRow label="Posição X" value={clip.x} min={-1} max={1} step={0.01} onChange={(v) => update({ x: v }, false)} />
           <SliderRow label="Posição Y" value={clip.y} min={-1} max={1} step={0.01} onChange={(v) => update({ y: v }, false)} />
@@ -594,20 +656,10 @@ function ClipInspector({ clip }: { clip: Clip }) {
             <SliderRow key={side} label={t(`ins.crop${side[0].toUpperCase()}${side.slice(1)}` as never)} value={normalizeCrop(clip.crop)[side]} min={0} max={0.45} step={0.01}
               onChange={(v) => update({ crop: { ...normalizeCrop(clip.crop), [side]: v } }, false)} fmt={(v) => `${Math.round(v * 100)}%`} />
           ))}
-          <div className="flex items-center justify-between gap-2"><span className="text-xs text-zinc-400">Máscara</span>
-            <Select value={clip.maskShape ?? "none"} onValueChange={(v) => update({ maskShape: v as MaskShape })}>
-              <SelectTrigger className="h-8 w-36 text-xs"><SelectValue /></SelectTrigger>
-              <SelectContent>{(["none","circle","rounded","diamond","triangle"] as MaskShape[]).map((m)=><SelectItem key={m} value={m}>{m}</SelectItem>)}</SelectContent>
-            </Select></div>
+          <MaskBlendPicker clip={clip} thumbnail={thumbnail} update={update} />
           <ToggleRow label={t("ins.flipH")} checked={!!clip.flipH} onChange={(v) => update({ flipH: v })} />
           <ToggleRow label={t("ins.flipV")} checked={!!clip.flipV} onChange={(v) => update({ flipV: v })} />
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-xs text-zinc-400">{t("ins.blend")}</span>
-            <Select value={clip.blendMode ?? "normal"} onValueChange={(v) => update({ blendMode: v as BlendMode })}>
-              <SelectTrigger className="h-8 w-36 text-xs"><SelectValue /></SelectTrigger>
-              <SelectContent>{BLEND_MODES.map((m) => <SelectItem key={m} value={m}>{m}</SelectItem>)}</SelectContent>
-            </Select>
-          </div>
+
         </Section>
       )}
 
@@ -648,6 +700,7 @@ function ClipInspector({ clip }: { clip: Clip }) {
                 </div>
               </div>
               <Switch
+                aria-label={t("ins.enhance")}
                 checked={clip.enhance}
                 onCheckedChange={(v) => update({ enhance: v })}
                 className="data-[state=checked]:bg-[var(--gc-accent)]"
@@ -854,6 +907,7 @@ function VoiceFxSection({ clip, update }: { clip: Clip; update: (patch: Partial<
               <span className="font-mono text-[var(--gc-accent)]">{Math.round((params.intensity ?? 1) * 100)}%</span>
             </div>
             <Slider
+              aria-label={t("vfx.intensity")}
               value={[params.intensity ?? 1]}
               min={0}
               max={1}
@@ -872,6 +926,7 @@ function VoiceFxSection({ clip, update }: { clip: Clip; update: (patch: Partial<
                 <span className="font-mono text-[var(--gc-accent)]">{(params.pitch ?? 0) > 0 ? "+" : ""}{params.pitch ?? 0} st</span>
               </div>
               <Slider
+                aria-label={t("vfx.tone")}
                 value={[params.pitch ?? 0]}
                 min={-12}
                 max={12}

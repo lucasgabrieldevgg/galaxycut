@@ -109,6 +109,7 @@ export function FeedbackDialog({ open, onOpenChange }: { open: boolean; onOpenCh
             value={text}
             onChange={(e) => setText(e.target.value)}
             placeholder={t("fb.ph")}
+            aria-label={t("fb.title")}
             rows={5}
             maxLength={4000}
             className="border-[#2a3546] bg-[#0e1320] text-sm text-zinc-200 placeholder:text-zinc-600"
