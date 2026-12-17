@@ -193,7 +193,7 @@ export function NewProjectDialog({
           </div>
         </div>
 
-        <DialogFooter>
+        <DialogFooter className="sticky bottom-0 -mx-6 -mb-6 border-t border-[#232d3d] bg-[#0c1017] px-6 py-3">
           <Button variant="outline" onClick={() => close(false)} className="border-[#2a3546] bg-transparent text-zinc-300 hover:bg-[#1c2430]">
             ✕
           </Button>

@@ -23,6 +23,7 @@ import { Inspector } from "./Inspector";
 import { Timeline } from "./Timeline";
 import { CommandPalette } from "./CommandPalette";
 import { ClipAiActions } from "./ClipAiActions";
+import { TutorialOverlay } from "@/components/tutorial/TutorialOverlay";
 import { shuttleLabel } from "@/lib/editor/shuttle";
 import { buildVtt } from "@/lib/editor/captionTools";
 
@@ -377,21 +378,21 @@ export function EditorShell({ onExit }: { onExit: () => void }) {
         <ResizablePanel defaultSize={58} minSize={38}>
           <ResizablePanelGroup direction="horizontal">
             <ResizablePanel defaultSize={21} minSize={15} maxSize={34} className="min-h-0">
-              <div className="gc-panel-in h-full"><MediaPanel /></div>
+              <div className="gc-panel-in h-full" data-tutorial="media"><MediaPanel /></div>
             </ResizablePanel>
             <ResizableHandle className="bg-[#1c2430]" />
             <ResizablePanel defaultSize={51} minSize={30} className="min-h-0">
-              <div className="gc-panel-in h-full" style={{ "--gc-delay": "60ms" } as CSSProperties}><PreviewStage canvasRef={canvasRef} /></div>
+              <div className="gc-panel-in h-full" data-tutorial="preview" style={{ "--gc-delay": "60ms" } as CSSProperties}><PreviewStage canvasRef={canvasRef} /></div>
             </ResizablePanel>
             <ResizableHandle className="bg-[#1c2430]" />
             <ResizablePanel defaultSize={28} minSize={18} maxSize={40} className="min-h-0">
-              <div className="gc-panel-in h-full" style={{ "--gc-delay": "120ms" } as CSSProperties}><Inspector /></div>
+              <div className="gc-panel-in h-full" data-tutorial="inspector" style={{ "--gc-delay": "120ms" } as CSSProperties}><Inspector /></div>
             </ResizablePanel>
           </ResizablePanelGroup>
         </ResizablePanel>
         <ResizableHandle className="bg-[#1c2430]" />
         <ResizablePanel defaultSize={42} minSize={18} className="min-h-0">
-          <div className="gc-panel-in h-full" style={{ "--gc-delay": "180ms" } as CSSProperties}><Timeline /></div>
+          <div className="gc-panel-in h-full" data-tutorial="timeline" style={{ "--gc-delay": "180ms" } as CSSProperties}><Timeline /></div>
         </ResizablePanel>
       </ResizablePanelGroup>
     </div>
@@ -413,6 +414,7 @@ export function EditorShell({ onExit }: { onExit: () => void }) {
       {beatOpen && <BeatSyncDialog open={beatOpen} onClose={() => setBeatOpen(false)} />}
       <ClipAiActions />
       <SubtitleMiniBar />
+      <TutorialOverlay />
     </div>
   );
 }
@@ -487,10 +489,10 @@ function MobileLayout({ canvasRef }: { canvasRef: React.RefObject<HTMLCanvasElem
   return (
     <div className="relative flex h-full min-h-0 flex-col">
       <div className="flex min-h-0 flex-1 flex-col landscape:flex-row">
-        <div className="gc-panel-in min-h-0 min-w-0 flex-[5] landscape:flex-[5]">
+        <div className="gc-panel-in min-h-0 min-w-0 flex-[5] landscape:flex-[5]" data-tutorial="preview">
           <PreviewStage canvasRef={canvasRef} />
         </div>
-        <div className="gc-panel-in min-h-0 min-w-0 flex-[4] border-t border-[#1c2430] landscape:flex-[6] landscape:border-l landscape:border-t-0">
+        <div className="gc-panel-in min-h-0 min-w-0 flex-[4] border-t border-[#1c2430] landscape:flex-[6] landscape:border-l landscape:border-t-0" data-tutorial="timeline">
           <Timeline />
         </div>
       </div>
@@ -530,13 +532,13 @@ function MobileLayout({ canvasRef }: { canvasRef: React.RefObject<HTMLCanvasElem
         aria-label="Editor"
         className="relative z-[70] flex shrink-0 items-stretch gap-1 border-t border-[#1c2430] bg-[#0a0e15] px-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] pt-1.5"
       >
-        <button onClick={() => setPanel((p) => (p === "media" ? "none" : "media"))} className={navBtn(panel === "media")} aria-pressed={panel === "media"}>
+        <button onClick={() => setPanel((p) => (p === "media" ? "none" : "media"))} className={navBtn(panel === "media")} aria-pressed={panel === "media"} data-tutorial="media">
           <Clapperboard className="h-5 w-5" /> {t("mp.media")}
         </button>
         <button onClick={() => setPanel("none")} className={navBtn(panel === "none")} aria-pressed={panel === "none"}>
           <Film className="h-5 w-5" /> {t("tl.timeline")}
         </button>
-        <button onClick={() => setPanel((p) => (p === "inspector" ? "none" : "inspector"))} className={navBtn(panel === "inspector")} aria-pressed={panel === "inspector"}>
+        <button onClick={() => setPanel((p) => (p === "inspector" ? "none" : "inspector"))} className={navBtn(panel === "inspector")} aria-pressed={panel === "inspector"} data-tutorial="inspector">
           <SlidersHorizontal className="h-5 w-5" /> {t("ed.props")}
         </button>
       </nav>

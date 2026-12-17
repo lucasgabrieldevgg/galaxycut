@@ -31,7 +31,9 @@ next-env.d.ts
 /upload/
 /download/
 /tool-results/
-/tests/
+/tests/*
+!/tests/e2e/
+!/tests/e2e/**
 /examples/
 /db/
 /worklog.md

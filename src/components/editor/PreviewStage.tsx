@@ -26,7 +26,7 @@ import { useComboLabel } from "@/lib/editor/shortcuts";
 import { engine } from "@/lib/editor/playback";
 import { Clip, fmtTime } from "@/lib/editor/types";
 import { useT } from "@/lib/editor/i18n";
-import { Play, Pause, SkipBack, ChevronLeft, ChevronRight, Move, RotateCw, Magnet, Diamond, Loader2 } from "lucide-react";
+import { Play, Pause, SkipBack, ChevronLeft, ChevronRight, Move, RotateCw, Magnet, Diamond, Loader2, Frame } from "lucide-react";
 import { DbMeter } from "./DbMeter";
 import { ToolbarScroll } from "./ToolbarScroll";
 import { toast } from "sonner";
@@ -174,6 +174,8 @@ export function PreviewStage({ canvasRef }: { canvasRef: React.RefObject<HTMLCan
   const selected = useProject((s) => s.clips.find((c) => c.id === s.selectedId));
   const playhead = usePlayback((s) => s.playhead);
   const magnet = useSettings((s) => s.magnetMove);
+  const [safeZone, setSafeZone] = useState<string>(() => { try { return localStorage.getItem("galaxycut_safe_zone") || "off"; } catch { return "off"; } });
+  const cycleSafeZone = () => { const order = ["off","tiktok","reels","shorts","general"]; const next = order[(order.indexOf(safeZone)+1)%order.length]; setSafeZone(next); try { localStorage.setItem("galaxycut_safe_zone", next); } catch {} };
   const containerRef = useRef<HTMLDivElement>(null);
   const [dragging, setDragging] = useState(false);
   const [editMode, setEditMode] = useState(false); // alças visíveis (clicou no clipe aqui)
@@ -570,6 +572,11 @@ export function PreviewStage({ canvasRef }: { canvasRef: React.RefObject<HTMLCan
           {/* v9.4: indicador de preparação de mídia — enquanto o play espera o
               carregamento terminar, mostra o progresso e avisa quando tá pronto */}
           <PrepBadge />
+          {safeZone !== "off" && (() => { const z = safeZone==="tiktok" ? {t:8,b:22,l:4,r:16} : safeZone==="reels" ? {t:10,b:24,l:4,r:14} : safeZone==="shorts" ? {t:8,b:20,l:4,r:14} : {t:5,b:5,l:5,r:5}; return (
+            <div data-safe-zone={safeZone} className="pointer-events-none absolute inset-0 z-[6]">
+              <div className="absolute border-2 border-dashed border-amber-300/90" style={{left:`${z.l}%`,right:`${z.r}%`,top:`${z.t}%`,bottom:`${z.b}%`}} />
+              <span className="absolute left-1 top-1 rounded bg-black/70 px-1.5 py-0.5 text-[9px] font-semibold uppercase text-amber-200">{safeZone}</span>
+            </div>); })()}
 
           {/* guias magnéticas (linhas de centralização) — acendem quando o
               clipe encosta no centro/borda durante o arraste */}
@@ -670,6 +677,10 @@ export function PreviewStage({ canvasRef }: { canvasRef: React.RefObject<HTMLCan
                 : t("pv.clickToEdit")}
             </span>
           )}
+          <button type="button" onClick={cycleSafeZone} title={t("pv.safeZones")} aria-pressed={safeZone!=="off"}
+            className={`ml-1 flex h-7 items-center gap-1 rounded-md border px-1.5 text-[10px] font-medium ${safeZone!=="off" ? "border-amber-300/60 bg-amber-300/10 text-amber-200" : "border-[#2a3546] text-zinc-500"}`}>
+            <Frame className="h-3 w-3" /><span className="hidden lg:inline">{safeZone==="off" ? t("pv.safeZones") : safeZone}</span>
+          </button>
           {/* ímã */}
           {(draggable || editMode) && (
             <button

@@ -13,7 +13,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { useProject, usePlayback } from "@/lib/editor/store";
 import { useSettings } from "@/lib/editor/settings";
-import { Clip, FONTS, TextProps, TRANSITIONS, TransitionType, clipEnd } from "@/lib/editor/types";
+import { Clip, FONTS, TextProps, TRANSITIONS, TransitionType, clipEnd, BLEND_MODES, normalizeCrop, type BlendMode, type MaskShape } from "@/lib/editor/types";
 import { FxTile } from "./FxTile";
 import { AlignLeft, AlignCenter, AlignRight, Bold, Italic, RotateCcw, Wand2, ArrowRightFromLine, Paintbrush, Pin, Sliders, Play, Ear, VenetianMask } from "lucide-react";
 import { engine } from "@/lib/editor/playback";
@@ -583,13 +583,31 @@ function ClipInspector({ clip }: { clip: Clip }) {
       {(clip.kind === "video" || clip.kind === "image") && (
         <Section
           title={t("ins.transform")}
-          onReset={() => update({ x: 0, y: 0, scale: 1, rotation: 0, opacity: 1 })}
+          onReset={() => update({ x: 0, y: 0, scale: 1, rotation: 0, opacity: 1, crop: undefined, flipH: false, flipV: false, blendMode: "normal" })}
         >
           <SliderRow label="Posição X" value={clip.x} min={-1} max={1} step={0.01} onChange={(v) => update({ x: v }, false)} />
           <SliderRow label="Posição Y" value={clip.y} min={-1} max={1} step={0.01} onChange={(v) => update({ y: v }, false)} />
           <SliderRow label="Escala" value={clip.scale} min={0.1} max={4} step={0.02} onChange={(v) => update({ scale: v }, false)} fmt={(v) => `${Math.round(v * 100)}%`} />
           <SliderRow label="Rotação" value={clip.rotation} min={-180} max={180} step={1} onChange={(v) => update({ rotation: v }, false)} fmt={(v) => `${v}°`} />
           <SliderRow label="Opacidade" value={clip.opacity} min={0} max={1} step={0.01} onChange={(v) => update({ opacity: v }, false)} fmt={(v) => `${Math.round(v * 100)}%`} />
+          {(["left","right","top","bottom"] as const).map((side) => (
+            <SliderRow key={side} label={t(`ins.crop${side[0].toUpperCase()}${side.slice(1)}` as never)} value={normalizeCrop(clip.crop)[side]} min={0} max={0.45} step={0.01}
+              onChange={(v) => update({ crop: { ...normalizeCrop(clip.crop), [side]: v } }, false)} fmt={(v) => `${Math.round(v * 100)}%`} />
+          ))}
+          <div className="flex items-center justify-between gap-2"><span className="text-xs text-zinc-400">Máscara</span>
+            <Select value={clip.maskShape ?? "none"} onValueChange={(v) => update({ maskShape: v as MaskShape })}>
+              <SelectTrigger className="h-8 w-36 text-xs"><SelectValue /></SelectTrigger>
+              <SelectContent>{(["none","circle","rounded","diamond","triangle"] as MaskShape[]).map((m)=><SelectItem key={m} value={m}>{m}</SelectItem>)}</SelectContent>
+            </Select></div>
+          <ToggleRow label={t("ins.flipH")} checked={!!clip.flipH} onChange={(v) => update({ flipH: v })} />
+          <ToggleRow label={t("ins.flipV")} checked={!!clip.flipV} onChange={(v) => update({ flipV: v })} />
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-xs text-zinc-400">{t("ins.blend")}</span>
+            <Select value={clip.blendMode ?? "normal"} onValueChange={(v) => update({ blendMode: v as BlendMode })}>
+              <SelectTrigger className="h-8 w-36 text-xs"><SelectValue /></SelectTrigger>
+              <SelectContent>{BLEND_MODES.map((m) => <SelectItem key={m} value={m}>{m}</SelectItem>)}</SelectContent>
+            </Select>
+          </div>
         </Section>
       )}
 
@@ -614,6 +632,11 @@ function ClipInspector({ clip }: { clip: Clip }) {
         <Section title={t("ins.audio")}>
           <SliderRow label={t("ins.volume")} value={clip.volume} min={0} max={2} step={0.02} onChange={(v) => update({ volume: v }, false)} fmt={(v) => `${Math.round(v * 100)}%`} />
           <ToggleRow label={t("ins.mute")} checked={clip.muted} onChange={(v) => update({ muted: v })} />
+          <ToggleRow label="Ducking sob voz" checked={!!clip.duckUnderVoice} onChange={(v) => update({ duckUnderVoice: v })} />
+          <div className="flex gap-2">
+            <Button size="sm" variant="outline" className="h-8 flex-1 text-xs" onClick={() => { const ph = usePlayback.getState().playhead; const rel = Math.max(0, Math.min(clip.duration, ph - clip.start)); update({ volumeEnvelope: [...(clip.volumeEnvelope || []), { time: rel, value: clip.volume }].sort((a,b)=>a.time-b.time) }); }}>+ Ponto de volume ({clip.volumeEnvelope?.length || 0})</Button>
+            {!!clip.volumeEnvelope?.length && <Button size="sm" variant="outline" className="h-8 text-xs" onClick={() => update({ volumeEnvelope: undefined })}>Limpar</Button>}
+          </div>
           
           <div className="rounded-lg border border-[var(--gc-accent)]/30 bg-[var(--gc-accent)]/5 p-2.5 space-y-2">
             <div className="flex items-center justify-between">

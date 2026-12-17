@@ -8,7 +8,7 @@ import { computeEffectiveDuration, usePlayback, useProject } from "./store";
 import { registry } from "./media";
 import { audioEngine } from "./audio";
 import { drawFrame, MediaStatus } from "./render";
-import { Clip, clipEnd, fadeEnvelope, type Track } from "./types";
+import { Clip, clipEnd, fadeEnvelope, volumeAt, type Track } from "./types";
 import { useSettings, type PlayheadMode, type PreviewQuality } from "./settings";
 import { toast } from "sonner";
 import { t } from "./i18n";
@@ -817,7 +817,8 @@ class PlaybackEngine {
       const master = this.masterMuted ? 0 : this.masterVol;
       // shuttle: ré e >2× sem som (ininteligível e estoura o ouvido)
       const shuttleMute = this.shuttleRate < 0 || this.shuttleRate > 2;
-      const eff = c.muted || track?.muted || shuttleMute ? 0 : c.volume * fade * master;
+      const voiceActive = c.duckUnderVoice && [...byId.values()].some((o) => o.id !== c.id && !o.duckUnderVoice && (o.kind === "video" || o.kind === "audio") && !o.muted && o.start <= t && o.start + o.duration > t);
+      const eff = c.muted || track?.muted || shuttleMute ? 0 : volumeAt(c, t) * fade * master * (voiceActive ? 0.25 : 1);
 
       // v9.4.1 CORREÇÃO DO MUDO PERSISTENTE: capturar um elemento no WebAudio
       // (createMediaElementSource) é IRREVERSÍVEL — a partir daí o áudio dele
@@ -829,7 +830,7 @@ class PlaybackEngine {
       // ganho REAL do clipe do momento (cadeia transparente = ganho puro).
       // M-08: volume acima de 100% só soa pela cadeia (o nativo capa em 1)
       // — prévia e exportação concordam até 200%
-      const needsDsp = !!c.enhance || !!(c.audioFilters && c.audioFilters.enabled) || !!c.voiceFx || c.volume > 1;
+      const needsDsp = !!c.enhance || !!(c.audioFilters && c.audioFilters.enabled) || !!c.voiceFx || volumeAt(c, t) > 1;
       if (needsDsp || audioEngine.isLinked(el)) {
         if (this.lastAttach.get(key) !== el) {
           audioEngine.attach(key, el);

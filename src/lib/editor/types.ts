@@ -469,6 +469,32 @@ export function obsParamsFor(filters: AudioFilterConfig | undefined, enhance: bo
   };
 }
 
+export interface ClipCrop { left: number; right: number; top: number; bottom: number }
+export type BlendMode = "normal" | "screen" | "multiply" | "overlay" | "soft-light" | "difference" | "lighter";
+export const BLEND_MODES: BlendMode[] = ["normal","screen","multiply","overlay","soft-light","difference","lighter"];
+export function normalizeCrop(c?: Partial<ClipCrop> | null): ClipCrop {
+  const cl = (v: unknown) => Math.max(0, Math.min(0.45, typeof v === "number" && Number.isFinite(v) ? v : 0));
+  return { left: cl(c?.left), right: cl(c?.right), top: cl(c?.top), bottom: cl(c?.bottom) };
+}
+export function cropSourceRect(sw: number, sh: number, crop?: Partial<ClipCrop> | null) {
+  const c = normalizeCrop(crop);
+  return { sx: sw*c.left, sy: sh*c.top, sw: Math.max(1, sw*(1-c.left-c.right)), sh: Math.max(1, sh*(1-c.top-c.bottom)) };
+}
+export function blendToComposite(m?: BlendMode): GlobalCompositeOperation {
+  return !m || m === "normal" ? "source-over" : m;
+}
+
+export type MaskShape = "none" | "circle" | "rounded" | "diamond" | "triangle";
+export interface VolumePoint { time: number; value: number }
+export function volumeAt(c: Pick<Clip,"volume"|"volumeEnvelope"|"start">, t: number): number {
+  const pts=[...(c.volumeEnvelope||[])].sort((a,b)=>a.time-b.time);
+  if(!pts.length) return c.volume;
+  const rel=t-c.start;
+  if(rel<=pts[0].time) return pts[0].value;
+  for(let i=1;i<pts.length;i++){ if(rel<=pts[i].time){ const a=pts[i-1],b=pts[i]; const k=(rel-a.time)/Math.max(.0001,b.time-a.time); return a.value+(b.value-a.value)*k; } }
+  return pts[pts.length-1].value;
+}
+
 export interface Clip {
   id: string;
   kind: ClipKind;
@@ -518,6 +544,13 @@ export interface Clip {
   /** marca de origem (ex.: "shorts-auto" = montado pelo GalaxyCut AI;
       remontar substitui só os marcados, nunca o trabalho manual) */
   tag?: string;
+  crop?: ClipCrop;
+  flipH?: boolean;
+  flipV?: boolean;
+  blendMode?: BlendMode;
+  maskShape?: MaskShape;
+  volumeEnvelope?: VolumePoint[];
+  duckUnderVoice?: boolean;
 }
 
 export interface Track {
@@ -1000,6 +1033,8 @@ export function cloneClip(c: Clip, patch: Partial<Clip> = {}): Clip {
     voiceFxParams: merged.voiceFxParams ? { ...merged.voiceFxParams } : undefined,
     keyframes: merged.keyframes?.map((k) => ({ ...k })),
     effects: merged.effects?.map((e) => ({ ...e, params: e.params ? { ...e.params } : undefined })),
+    crop: merged.crop ? { ...merged.crop } : undefined,
+    volumeEnvelope: merged.volumeEnvelope?.map((v) => ({ ...v })),
     text: merged.text ? { ...merged.text, words: merged.text.words?.map((w) => ({ ...w })) } : undefined,
   };
 }

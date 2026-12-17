@@ -2,8 +2,8 @@
 
 import { useState } from "react";
 import dynamic from "next/dynamic";
-import { GalaxyIntro } from "@/components/intro/GalaxyIntro";
-import { LanguageMenu } from "@/components/intro/LanguageMenu";
+const GalaxyIntro = dynamic(() => import("@/components/intro/GalaxyIntro").then((m) => m.GalaxyIntro), { ssr: false });
+const LanguageMenu = dynamic(() => import("@/components/intro/LanguageMenu").then((m) => m.LanguageMenu), { ssr: false });
 
 const GalaxyCutApp = dynamic(() => import("@/components/editor/GalaxyCutApp").then((m) => m.GalaxyCutApp), {
   ssr: false,

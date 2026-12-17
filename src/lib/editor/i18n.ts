@@ -1124,6 +1124,15 @@ export const PT: Dict = {
   "render.slowHint": "(arquivos grandes demoram um pouco na 1ª vez)",
   // misc
   "ins.transform": "Transformar",
+  "ins.crop": "Recorte",
+  "ins.cropLeft": "Recorte esquerda",
+  "ins.cropRight": "Recorte direita",
+  "ins.cropTop": "Recorte topo",
+  "ins.cropBottom": "Recorte base",
+  "ins.flipH": "Espelhar horizontal",
+  "ins.flipV": "Espelhar vertical",
+  "ins.blend": "Modo de mesclagem",
+  "pv.safeZones": "Zonas seguras",
   "ins.time": "Tempo",
   "ins.karaokeTitle": "Karaokê (palavra falada)",
   "ins.contentPh": "Digite a fala ou título…",
@@ -2437,6 +2446,15 @@ export const EN: Dict = {
   "render.loadingHint": "{pct}% loaded — the video shows up on its own",
   "render.slowHint": "(big files take a little while the 1st time)",
   "ins.transform": "Transform",
+  "ins.crop": "Crop",
+  "ins.cropLeft": "Crop left",
+  "ins.cropRight": "Crop right",
+  "ins.cropTop": "Crop top",
+  "ins.cropBottom": "Crop bottom",
+  "ins.flipH": "Flip horizontal",
+  "ins.flipV": "Flip vertical",
+  "ins.blend": "Blend mode",
+  "pv.safeZones": "Safe zones",
   "ins.time": "Timing",
   "ins.karaokeTitle": "Karaoke (spoken word)",
   "ins.contentPh": "Type the speech or title…",
@@ -3630,6 +3648,15 @@ export const ES: Dict = {
   "render.loadingHint": "{pct}% cargado — el vídeo aparece solo",
   "render.slowHint": "(los archivos grandes tardan un poco la 1ª vez)",
   "ins.transform": "Transformar",
+  "ins.crop": "Recorte",
+  "ins.cropLeft": "Recorte izquierda",
+  "ins.cropRight": "Recorte derecha",
+  "ins.cropTop": "Recorte arriba",
+  "ins.cropBottom": "Recorte abajo",
+  "ins.flipH": "Voltear horizontal",
+  "ins.flipV": "Voltear vertical",
+  "ins.blend": "Modo de fusión",
+  "pv.safeZones": "Zonas seguras",
   "ins.time": "Tiempo",
   "ins.karaokeTitle": "Karaoke (palabra hablada)",
   "ins.contentPh": "Escribe la frase o el título…",
@@ -4016,7 +4043,8 @@ export const useLang = create<LangState>((set, get) => ({
 
 // carrega do storage no boot (client-side)
 if (typeof window !== "undefined") {
-  try {
+  // após hidratação: aplicar antes gera mismatch servidor EN x cliente salvo
+  setTimeout(() => { try {
     const saved = localStorage.getItem(LS_KEY) as LangId | null;
     if (saved && DICTS[saved]) {
       useLang.setState({ lang: saved });
@@ -4024,7 +4052,7 @@ if (typeof window !== "undefined") {
     }
   } catch {
     /* noop */
-  }
+  } }, 0);
 }
 
 /** Traduz uma chave no idioma atual; {nome} é substituído por placeholders. */

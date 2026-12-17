@@ -18,7 +18,7 @@ import type { WebCodecsHost } from "./webcodecs";
 import { useProject, computeEffectiveDuration } from "./store";
 import { registry } from "./media";
 import { drawFrame } from "./render";
-import { Clip, clipEnd, DEFAULT_AUDIO_FILTERS, obsParamsFor } from "./types";
+import { Clip, clipEnd, DEFAULT_AUDIO_FILTERS, obsParamsFor, volumeAt, fadeEnvelope } from "./types";
 import type { AudioFilterConfig } from "./types";
 import { buildVoiceChain, ensureVoicePitch } from "./voiceFx";
 import { createGateNode, ensureGateModule } from "./gateWorklet";
@@ -216,11 +216,20 @@ export async function renderAudioMix(duration: number, onProgress?: (p: number) 
     const fadeScale = fadeTotal > c.duration && fadeTotal > 0 ? c.duration / fadeTotal : 1;
     const fi = c.fadeIn * fadeScale;
     const fo = c.fadeOut * fadeScale;
-    gain.gain.setValueAtTime(fi > 0 ? 0.0001 : g0, start);
-    if (fi > 0) gain.gain.linearRampToValueAtTime(g0, start + fi);
-    if (fo > 0) {
-      gain.gain.setValueAtTime(g0, Math.max(start + fi, end - fo));
-      gain.gain.linearRampToValueAtTime(0.0001, end);
+    if (c.volumeEnvelope?.length || c.duckUnderVoice) {
+      const voice = audible.filter((o) => o.id !== c.id && !o.duckUnderVoice);
+      for (let tt = start; tt <= end; tt += 0.1) {
+        const duck = c.duckUnderVoice && voice.some((o) => o.start <= tt && clipEnd(o) > tt) ? 0.25 : 1;
+        const v = Math.max(0.0001, volumeAt(c, tt) * fadeEnvelope(c, tt) * duck);
+        if (tt === start) gain.gain.setValueAtTime(v, tt); else gain.gain.linearRampToValueAtTime(v, tt);
+      }
+    } else {
+      gain.gain.setValueAtTime(fi > 0 ? 0.0001 : g0, start);
+      if (fi > 0) gain.gain.linearRampToValueAtTime(g0, start + fi);
+      if (fo > 0) {
+        gain.gain.setValueAtTime(g0, Math.max(start + fi, end - fo));
+        gain.gain.linearRampToValueAtTime(0.0001, end);
+      }
     }
 
     // v9.4: cadeia OBS também no mix offline — antes "Melhorar áudio" e os

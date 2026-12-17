@@ -7,7 +7,7 @@ import { Input } from "@/components/ui/input";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from "@/components/ui/alert-dialog";
-import { Undo2, Redo2, Settings, Settings2, Download, FilePlus2, House, MessageSquareHeart, Share2, FileDown, FileUp, Sparkles, Search } from "lucide-react";
+import { Undo2, Redo2, Settings, Settings2, Download, FilePlus2, House, MessageSquareHeart, Share2, FileDown, FileUp, Sparkles, Search, HelpCircle } from "lucide-react";
 import { toast } from "sonner";
 import { useProject, currentSnapshot, saveToStorage, setActiveProject } from "@/lib/editor/store";
 import { useSaveStatus } from "@/lib/editor/saveStatus";
@@ -20,7 +20,9 @@ import { SettingsDialog } from "./SettingsDialog";
 import { FeedbackDialog } from "./FeedbackDialog";
 import { ShareDialog } from "./ShareDialog";
 import { BrandLogo } from "./BrandLogo";
-import { useT } from "@/lib/editor/i18n";
+import { useT, useLang } from "@/lib/editor/i18n";
+import { TUTORIAL_OPEN_EVENT } from "@/lib/editor/tutorial/persistence";
+import { TUTORIAL_STRINGS } from "@/lib/editor/tutorial/strings";
 
 export function TopBar({
   onExport,
@@ -41,6 +43,7 @@ export function TopBar({
   const [feedbackOpen, setFeedbackOpen] = useState(false);
   const [shareOpen, setShareOpen] = useState(false);
   const t = useT();
+  const tutorialLabel = TUTORIAL_STRINGS[useLang((s) => s.lang)].helpButton;
   // C-03: indicador honesto — reflete o último salvamento REAL
   const saveStatus = useSaveStatus((s) => s.status);
   const savedAt = useSaveStatus((s) => s.savedAt);
@@ -240,6 +243,17 @@ export function TopBar({
 
         <Button
           variant="outline"
+          size="icon"
+          className="h-7 w-7 shrink-0 border-[#232d3d] bg-[#0c1017] text-zinc-300 hover:bg-[#141a24]"
+          onClick={() => window.dispatchEvent(new CustomEvent(TUTORIAL_OPEN_EVENT))}
+          title={tutorialLabel}
+          aria-label={tutorialLabel}
+        >
+          <HelpCircle className="h-4 w-4" />
+        </Button>
+
+        <Button
+          variant="outline"
           size="sm"
           className="h-7 gap-1.5 border-[#232d3d] bg-[#0c1017] px-2.5 text-xs text-zinc-300 hover:bg-[#141a24]"
           onClick={() => setSettingsOpen(true)}
@@ -323,6 +337,7 @@ export function TopBar({
 
         <Button
           size="sm"
+          data-tutorial="export"
           onClick={onExport}
           className="gc-cta h-7 gap-1.5 bg-[var(--gc-accent)] px-3 text-xs font-semibold text-black hover:bg-[var(--gc-accent-hover)]"
         >

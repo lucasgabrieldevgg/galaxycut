@@ -12,6 +12,8 @@ import {
   evaluateClipState,
   EvaluatedTransform,
   easeOutBack,
+  cropSourceRect,
+  blendToComposite,
 } from "./types";
 import { registry } from "./media";
 import { estimateWords } from "./subtitles";
@@ -427,6 +429,7 @@ function applyPostEffects(
   dh: number,
   st: EvaluatedTransform
 ) {
+  const src = d ? cropSourceRect(d.sw, d.sh, c.crop) : { sx:0, sy:0, sw:1, sh:1 };
   const tRel = Math.max(0, t - c.start);
   const effects = (c.effects || []).filter((e) => e.enabled);
 
@@ -532,7 +535,7 @@ function applyPostEffects(
           const zw = dw * zoom;
           const zh = dh * zoom;
           try {
-            ctx.drawImage(d.el, -zw / 2, -zh / 2, zw, zh);
+            ctx.drawImage(d.el, src.sx, src.sy, src.sw, src.sh, -zw / 2, -zh / 2, zw, zh);
           } catch {}
         }
         ctx.restore();
@@ -1250,8 +1253,9 @@ function drawMediaLayer(
 
   const base = Math.min(W / d.sw, H / d.sh);
   const k = base * st.scale * (opts.scaleMul ?? 1) * st.extraScale;
-  const dw = d.sw * k;
-  const dh = d.sh * k;
+  const src = cropSourceRect(d.sw, d.sh, c.crop);
+  const dw = src.sw * k;
+  const dh = src.sh * k;
 
   const effX = st.x + st.extraDx + st.shakeOffsetX + ((opts.dx ?? 0) * 2 / W);
   const effY = st.y + st.extraDy + st.shakeOffsetY + ((opts.dy ?? 0) * 2 / H);
@@ -1266,6 +1270,16 @@ function drawMediaLayer(
   if (rot) ctx.rotate((rot * Math.PI) / 180);
   if (st.extraScaleX !== 1 || st.extraScaleY !== 1) {
     ctx.scale(st.extraScaleX ?? 1, st.extraScaleY ?? 1);
+  }
+  if (c.flipH || c.flipV) ctx.scale(c.flipH ? -1 : 1, c.flipV ? -1 : 1);
+  ctx.globalCompositeOperation = blendToComposite(c.blendMode);
+  if (c.maskShape && c.maskShape !== "none") {
+    ctx.beginPath();
+    if (c.maskShape === "circle") ctx.ellipse(0,0,dw/2,dh/2,0,0,Math.PI*2);
+    else if (c.maskShape === "rounded") ctx.roundRect(-dw/2,-dh/2,dw,dh,Math.min(dw,dh)*0.18);
+    else if (c.maskShape === "diamond") { ctx.moveTo(0,-dh/2); ctx.lineTo(dw/2,0); ctx.lineTo(0,dh/2); ctx.lineTo(-dw/2,0); ctx.closePath(); }
+    else { ctx.moveTo(0,-dh/2); ctx.lineTo(dw/2,dh/2); ctx.lineTo(-dw/2,dh/2); ctx.closePath(); }
+    ctx.clip();
   }
 
   try {
@@ -1290,7 +1304,7 @@ function drawMediaLayer(
         const pCtx = pCan.getContext("2d");
         if (pCtx) {
           pCtx.imageSmoothingEnabled = false;
-          pCtx.drawImage(d.el, 0, 0, offW, offH);
+          pCtx.drawImage(d.el, src.sx, src.sy, src.sw, src.sh, 0, 0, offW, offH);
           ctx.imageSmoothingEnabled = false;
           ctx.drawImage(pCan, -dw / 2, -dh / 2, dw, dh);
         }
@@ -1312,7 +1326,7 @@ function drawMediaLayer(
         const zw = dw * zoom;
         const zh = dh * zoom;
         try {
-          ctx.drawImage(d.el, -zw / 2, -zh / 2, zw, zh);
+          ctx.drawImage(d.el, src.sx, src.sy, src.sw, src.sh, -zw / 2, -zh / 2, zw, zh);
         } catch {}
         ctx.restore();
       }
@@ -1325,8 +1339,9 @@ function drawMediaLayer(
       ctx.arc(0, 0, maxR, 0, Math.PI * 2);
       ctx.fill();
     } else {
-      ctx.drawImage(d.el, -dw / 2, -dh / 2, dw, dh);
+      ctx.drawImage(d.el, src.sx, src.sy, src.sw, src.sh, -dw / 2, -dh / 2, dw, dh);
     }
+    ctx.globalCompositeOperation = "source-over";
 
     // Aplicação de efeitos de pós-processamento (Glitch, VHS, Glow, Vinheta, Aberração, Thermal, FilmGrain, etc.)
     applyPostEffects(ctx, W, H, c, t, d, dw, dh, st);
