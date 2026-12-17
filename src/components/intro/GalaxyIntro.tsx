@@ -14,8 +14,10 @@
  * Clique do play: som REAL de mouse ("left mouse click" por Gee-Jay,
  * CC0 — freesound.org/people/Gee-Jay/sounds/172503), embutido em MP3.
  * Som só aqui (Configurações → Sons da abertura, padrão ligado).
- * Autoplay sem gesto é bloqueado pelo navegador: aparece "Toque para
- * ouvir" e o 1º toque/tecla destrava clique+whoosh (Skip sem som).
+ * Autoplay sem gesto é bloqueado pelo navegador: com som ligado, uma
+ * entrada mínima ("Clique para entrar") destrava o áudio ANTES de o
+ * relógio da intro começar — clique+whoosh sincronizados. Com som
+ * desligado (ou reduced-motion), entra direto, sem portão e sem som.
  */
 import { useEffect, useRef, useState } from "react";
 import styles from "./GalaxyIntro.module.css";
@@ -151,6 +153,9 @@ export function GalaxyIntro({ onDone }: { ready?: boolean; onDone: () => void })
   const t = useT();
   const [gone, setGone] = useState(false);
   const [soundBlocked, setSoundBlocked] = useState(false);
+  const [waiting, setWaiting] = useState(false);
+  const [entering, setEntering] = useState(false);
+  const enterRef = useRef<(() => void) | null>(null);
   const introSound = useSettings((s) => s.introSound);
   const rootRef = useRef<HTMLElement>(null);
   const onDoneRef = useRef(onDone); onDoneRef.current = onDone;
@@ -171,13 +176,18 @@ export function GalaxyIntro({ onDone }: { ready?: boolean; onDone: () => void })
     const reducedEarly = matchMedia("(prefers-reduced-motion: reduce)").matches;
     const audio = reducedEarly || !useSettings.getState().introSound ? null : createIntroAudio();
     root.dataset.audioState = audio ? audio.ctx.state : "off";
-    const introStart = performance.now();
-    const elapsed = () => performance.now() - introStart;
+    // Portão de entrada: só quando há som pra destravar. O relógio da
+    // intro (introStart) só nasce depois do gesto + resume, então o
+    // clique visual (650 ms) e o whoosh (BOOM) caem sincronizados.
+    let introStart = audio ? Number.POSITIVE_INFINITY : performance.now();
+    let started = !audio;
+    if (audio) setWaiting(true);
+    const elapsed = () => (started ? performance.now() - introStart : 0);
     // Agenda clique+whoosh nos instantes visuais assim que o áudio libera.
     // Sem gesto o contexto nasce suspenso (autoplay): fica pendente e o
     // primeiro toque/tecla durante a intro desbloqueia e toca na hora.
     const tryScheduleAudio = () => {
-      if (!audio || doneRef.current) return;
+      if (!audio || doneRef.current || !started) return;
       root.dataset.audioState = audio.ctx.state;
       if (audio.ctx.state !== "running") { setSoundBlocked(true); return; }
       setSoundBlocked(false);
@@ -201,7 +211,7 @@ export function GalaxyIntro({ onDone }: { ready?: boolean; onDone: () => void })
       }
     };
     const scheduleAudio = () => {
-      if (!audio || doneRef.current) return;
+      if (!audio || doneRef.current || !started) return;
       // resume() sem gesto pode ficar pendente pra sempre: não aguardar.
       try { void audio.ctx.resume().then(tryScheduleAudio).catch(() => {}); } catch { /* noop */ }
       window.setTimeout(tryScheduleAudio, 150);
@@ -211,6 +221,7 @@ export function GalaxyIntro({ onDone }: { ready?: boolean; onDone: () => void })
     audio?.ctx.addEventListener("statechange", onAudioState);
     scheduleAudio();
     const unlock = (e: Event) => {
+      if (!started) return; // antes do portão, quem destrava é o botão de entrar
       const target = e.target as HTMLElement | null;
       if (target?.closest?.("[data-skip]")) return; // Skip: sem som, sem travar
       if (e instanceof KeyboardEvent && ["Escape", "Enter", " "].includes(e.key)) return;
@@ -341,7 +352,35 @@ export function GalaxyIntro({ onDone }: { ready?: boolean; onDone: () => void })
       setGone(true);
       setTimeout(() => onDoneRef.current(), 440);
     };
-    const onKey = (e: KeyboardEvent) => { if (["Escape", "Enter", " "].includes(e.key)) finish(); };
+    const enter = () => {
+      if (started || doneRef.current || !audio) return;
+      setEntering(true);
+      // Dentro do gesto: buffer silencioso + resume destravam iOS/Android.
+      try {
+        const silent = audio.ctx.createBufferSource();
+        silent.buffer = audio.ctx.createBuffer(1, 1, audio.ctx.sampleRate);
+        silent.connect(audio.ctx.destination); silent.start(0);
+      } catch { /* noop */ }
+      const begin = () => {
+        if (started || doneRef.current) return;
+        started = true;
+        introStart = performance.now();
+        root.dataset.entered = "true";
+        setWaiting(false); setEntering(false);
+        scheduleAudio();
+      };
+      // Espera o resume (teto curto) pra o relógio nascer com áudio vivo;
+      // se demorar, começa mesmo assim e o statechange agenda ao liberar.
+      let began = false;
+      const beginOnce = () => { if (!began) { began = true; begin(); } };
+      try { void audio.ctx.resume().then(beginOnce).catch(beginOnce); } catch { beginOnce(); }
+      window.setTimeout(beginOnce, 400);
+    };
+    enterRef.current = enter;
+    const onKey = (e: KeyboardEvent) => {
+      if (!started && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); enter(); return; }
+      if (["Escape", "Enter", " "].includes(e.key)) finish();
+    };
     addEventListener("keydown", onKey);
     q<HTMLButtonElement>("[data-skip]")?.addEventListener("click", finish);
 
@@ -352,9 +391,14 @@ export function GalaxyIntro({ onDone }: { ready?: boolean; onDone: () => void })
       render(REVEAL);
       reducedTimer = window.setTimeout(finish, 450);
     } else {
-      const t0 = performance.now();
       const frame = (now: number) => {
-        const time = now - t0;
+        if (!started) {
+          // Portão: editor de vidro parado e bonito atrás da pílula;
+          // ao entrar, a coreografia começa do zero com o som junto.
+          render(520); cursor.style.opacity = "0"; bar.style.width = "0%"; tc.textContent = "00:00:00";
+          raf = requestAnimationFrame(frame); return;
+        }
+        const time = now - introStart;
         render(Math.min(time, TOTAL));
         if (time >= TOTAL) { finish(); return; }
         if (!doneRef.current) raf = requestAnimationFrame(frame);
@@ -368,6 +412,7 @@ export function GalaxyIntro({ onDone }: { ready?: boolean; onDone: () => void })
       removeEventListener("touchstart", unlock, true);
       removeEventListener("keydown", unlock, true);
       audio?.ctx.removeEventListener("statechange", onAudioState);
+      enterRef.current = null;
     };
   }, []);
 
@@ -418,7 +463,20 @@ export function GalaxyIntro({ onDone }: { ready?: boolean; onDone: () => void })
       <svg data-cursor className={styles.cursor} viewBox="0 0 24 24" aria-hidden>
         <path d="M5 3l14 7-6.5 1.8L9 18z" fill="#fff" stroke="#111" strokeWidth="1.4" strokeLinejoin="round" />
       </svg>
-      {introSound && soundBlocked && !gone && (
+      {waiting && !gone && (
+        <button data-enter type="button" autoFocus disabled={entering}
+          className={styles.enterGate} onPointerDown={() => enterRef.current?.()}
+          aria-label={t("intro.tapToEnter")}>
+          <span className={styles.enterPill}>
+            <span className={styles.enterPlay} aria-hidden>▶</span>
+            <span className={styles.enterText}>
+              <b>{t("intro.tapToEnter")}</b>
+              <small>{t("intro.tapToEnterHint")}</small>
+            </span>
+          </span>
+        </button>
+      )}
+      {introSound && !waiting && soundBlocked && !gone && (
         <button data-sound-unlock type="button" className={styles.soundHint}>{t("intro.tapSound")}</button>
       )}
       <button data-skip type="button" className={styles.skip}>{t("intro.skip")}</button>
