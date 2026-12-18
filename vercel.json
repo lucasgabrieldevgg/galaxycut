@@ -2,5 +2,18 @@
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "framework": "nextjs",
   "buildCommand": "npm run build",
-  "installCommand": "npm ci"
+  "installCommand": "npm ci",
+  "redirects": [
+    {
+      "source": "/:path*",
+      "has": [
+        {
+          "type": "host",
+          "value": "galaxycutrepo\\.vercel\\.app"
+        }
+      ],
+      "destination": "https://galaxycut.vercel.app/:path*",
+      "permanent": true
+    }
+  ]
 }
