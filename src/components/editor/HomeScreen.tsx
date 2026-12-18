@@ -350,6 +350,14 @@ export function HomeScreen({ onOpen, onNew }: { onOpen: (id: string) => void; on
             {t("home.starNudge")}
           </a>
           <p className="text-[10px] text-zinc-600">{t("home.footer", { v: APP_VERSION })}</p>
+          <p className="flex gap-3 text-[11px] text-zinc-500">
+            <a href="/privacy" className="underline-offset-4 hover:text-zinc-300 hover:underline">
+              Privacy
+            </a>
+            <a href="/terms" className="underline-offset-4 hover:text-zinc-300 hover:underline">
+              Terms
+            </a>
+          </p>
         </footer>
       </main>
 

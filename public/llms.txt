@@ -1,0 +1,13 @@
+# GalaxyCut
+
+> Free video editor that runs 100% in your browser (and as a desktop app): multi-track timeline, automatic karaoke captions with local Whisper, silence detector, voice recording, stock music & SFX search. No watermark. Editing, export and AI inference happen on your device; your media is not uploaded.
+
+## Pages
+
+- [Editor](https://galaxycut.vercel.app/): the app itself
+- [Privacy](https://galaxycut.vercel.app/privacy): what stays on your device and which optional features use the network
+- [Terms](https://galaxycut.vercel.app/terms): terms of use, including stock-media licenses
+
+## Source
+
+- [GitHub repository](https://github.com/lucsdevgg/galaxycut): source code, README with the full feature list and privacy/network details, releases
